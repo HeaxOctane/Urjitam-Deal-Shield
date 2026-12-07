@@ -3,12 +3,13 @@ import { useEffect, useState, useRef } from "react";
 import { createClient } from "@supabase/supabase-js";
 
 const supabase = createClient(
-  "https://supabase.co",
-  "ffqihfqovtvkhplihurh"
+  "https://" + "ffqihfqovtvkhplihurh.supabase.co",
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZmcWloZnFvdnR2a2hwbGlodXJoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2MjQ0NzcsImV4cCI6MjExMjIwMDQ3N30.O6As4Z60FWyH3MJPVxMY12jLs47CmoVqsYbuARsMK_o"
 );
 
 export default function ChatRoom() {
   const [deal, setDeal] = useState(null);
+  const [errorMsg, setErrorMsg] = useState("");
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState("");
   const [name, setName] = useState("");
@@ -27,7 +28,14 @@ export default function ChatRoom() {
 
     if (!id) return;
 
-    supabase.from("deals").select("*").eq("id", id).single().then(({ data }) => setDeal(data));
+    supabase.from("deals").select("*").eq("id", id).single().then(({ data, error }) => {
+      if (error || !data) {
+        setErrorMsg(error ? error.message : "Room not found or blocked by Supabase RLS policy.");
+      } else {
+        setDeal(data);
+      }
+    });
+
     supabase.from("messages").select("*").eq("deal_id", id).order("created_at", { ascending: true })
       .then(({ data }) => setMessages(data || []));
 
@@ -64,6 +72,7 @@ export default function ChatRoom() {
   };
 
   if (!roomId) return <div style={{ padding: 40, fontFamily: "sans-serif" }}>Urjitam Deal Shield — Invalid Project Link.</div>;
+  if (errorMsg) return <div style={{ padding: 40, fontFamily: "sans-serif", color: "#b91c1c" }}>Error loading room: {errorMsg}</div>;
   if (!deal) return <div style={{ padding: 40, fontFamily: "sans-serif" }}>Loading Urjitam Deal Shield Room...</div>;
 
   if (!joined) {
