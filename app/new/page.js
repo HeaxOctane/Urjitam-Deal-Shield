@@ -11,8 +11,6 @@ export default function NewDealForm() {
 
   // EDIT YOUR PRICE TIERS HERE
   const budgetNum = Number(form.budget) || 0;
-  let calculatedFee = 500;
-  const budgetNum = Number(form.budget) || 0;
   let calculatedFee = 0;
   if (budgetNum > 0) {
     if (budgetNum <= 200) calculatedFee = 49;
