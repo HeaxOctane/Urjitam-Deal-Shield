@@ -137,8 +137,7 @@ export default function ChatRoom() {
     if (!confirm("Close this deal permanently? Chat will lock.")) return;
     await supabase.from("deals").update({ status: "closed" }).eq("id", roomId);
   };
-
-  if (!roomId) {
+   if (!roomId) {
     return <div style={{ padding: 40, fontFamily: "sans-serif" }}>Urjitam Deal Shield — Invalid Project Link.</div>;
   }
   if (errorMsg) {
@@ -172,8 +171,8 @@ export default function ChatRoom() {
     );
   }
 
-  const waUrl = "https://" + "https://whatsapp.com" + encodeURIComponent(getInviteMessage());
-  const tgUrl = "https://" + "t.me/share/url?url=" + encodeURIComponent(getPartyBLink()) + "&text=" + encodeURIComponent(getInviteMessage());
+  const waUrl = "https://whatsapp.com" + encodeURIComponent(getInviteMessage());
+  const tgUrl = "https://t.me" + encodeURIComponent(getPartyBLink()) + "&text=" + encodeURIComponent(getInviteMessage());
   const mailUrl = "mailto:?subject=" + encodeURIComponent("Urjitam Deal Shield Room: " + deal.project_name) + "&body=" + encodeURIComponent(getInviteMessage());
   const smsUrl = "sms:?body=" + encodeURIComponent(getInviteMessage());
 
@@ -226,40 +225,45 @@ export default function ChatRoom() {
               <a href={mailUrl} style={{ padding: "6px 12px", fontSize: 12, fontWeight: "bold", background: "#334155", color: "#fff", borderRadius: 6, textDecoration: "none" }}>
                 Email App
               </a>
-<a href={smsUrl} style={{ padding: "6px 12px", fontSize: 12, fontWeight: "bold", background: "#0284c7", color: "#fff", borderRadius: 6, textDecoration: "none" }}>
-SMS / Messages
+              <a href={smsUrl} style={{ padding: "6px 12px", fontSize: 12, fontWeight: "bold", background: "#0284c7", color: "#fff", borderRadius: 6, textDecoration: "none" }}>
+                SMS / Messages
+              </a>
+            </div>
+          )}
+        </div>
+      )}
 
+      <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
+        {messages.map((m) => (
+          <div key={m.id} style={{ marginBottom: 12, textAlign: m.sender_name === name ? "right" : "left" }}>
+            <div style={{ fontSize: 11, color: "#64748b", marginBottom: 2 }}>{m.sender_name} • {m.sender_role}</div>
+            <div style={{ display: "inline-block", padding: "8px 12px", borderRadius: 8, background: m.sender_name === name ? "#0070f3" : "#f1f5f9", color: m.sender_name === name ? "#fff" : "#0f172a", maxWidth: "75%", textAlign: "left" }}>
+              {m.content}
+            </div>
+          </div>
+        ))}
+        <div ref={bottomRef} />
+      </div>
 
-)}
-
-)}
-<div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
-{messages.map((m) => (
-<div key={m.id} style={{ marginBottom: 12, textAlign: m.sender_name === name ? "right" : "left" }}>
-<div style={{ fontSize: 11, color: "#64748b", marginBottom: 2 }}>{m.sender_name} • {m.sender_role}
-<div style={{ display: "inline-block", padding: "8px 12px", borderRadius: 8, background: m.sender_name === name ? "#0070f3" : "#f1f5f9", color: m.sender_name === name ? "#fff" : "#0f172a", maxWidth: "75%", textAlign: "left" }}>
-{m.content}
-
-
-))}
-
-{deal.status === "active" ? (
-<form onSubmit={sendMessage} style={{ display: "flex", borderTop: "1px solid #ddd", padding: 10 }}>
-<input
-value={text}
-onChange={(e) => setText(e.target.value)}
-placeholder="Type a message..."
-style={{ flex: 1, padding: 10, border: "1px solid #cbd5e1", borderRadius: 6 }}
-/>
-<button type="submit" style={{ marginLeft: 8, padding: "10px 20px", background: "#0070f3", color: "#fff", border: "none", borderRadius: 6, fontWeight: "bold", cursor: "pointer" }}>
-Send
-
-
-) : (
-<div style={{ padding: 16, textAlign: "center", background: "#fff3cd", color: "#856404", fontWeight: "bold" }}>
-This chat is {deal.status}. No new messages can be sent.
-
-)}
-
-);
+      {deal.status === "active" ? (
+        <form onSubmit={sendMessage} style={{ display: "flex", borderTop: "1px solid #ddd", padding: 10 }}>
+          <input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Type a message..."
+            style={{ flex: 1, padding: 10, border: "1px solid #cbd5e1", borderRadius: 6 }}
+          />
+          <button type="submit" style={{ marginLeft: 8, padding: "10px 20px", background: "#0070f3", color: "#fff", border: "none", borderRadius: 6, fontWeight: "bold", cursor: "pointer" }}>
+            Send
+          </button>
+        </form>
+      ) : (
+        <div style={{ padding: 16, textAlign: "center", background: "#fff3cd", color: "#856404", fontWeight: "bold" }}>
+          This chat is {deal.status}. No new messages can be sent.
+        </div>
+      )}
+    </div>
+  );
+}
+  );
 }
