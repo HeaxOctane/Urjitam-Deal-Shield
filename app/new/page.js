@@ -22,17 +22,18 @@ export default function NewDealForm() {
     try {
       const res = await fetch(SCRIPT_URL, {
         method: "POST",
+        headers: { "Content-Type": "text/plain" },
         body: JSON.stringify({ action: "create_payment", ...form })
       });
       const data = await res.json();
       if (data.payment_url) {
         window.location.href = data.payment_url;
       } else {
-        alert("Error generating payment link. Please try again.");
+        alert("Razorpay Error: " + JSON.stringify(data));
         setLoading(false);
       }
     } catch (err) {
-      alert("Network error. Please try again.");
+      alert("Network error: " + err.message);
       setLoading(false);
     }
   };
