@@ -6,14 +6,17 @@ export default function NewDealForm() {
   const [form, setForm] = useState({
     custName: "", custEmail: "", custPhone: "", custOrg: "", custCity: "",
     partyBName: "", partyBEmail: "", partyBPhone: "", partyBOrg: "", partyBCity: "",
-    projectName: "", budget: ""
+    projectName: "", budget: "", promoCode: ""
   });
+
+  const isDowntownPromo = form.promoCode.trim().toUpperCase() === "DOWNTOWN";
 
   // EDIT YOUR PRICE TIERS HERE
   const budgetNum = Number(form.budget) || 0;
   let calculatedFee = 0;
   if (budgetNum > 0) {
-    if (budgetNum <= 200) calculatedFee = 49;
+    if (isDowntownPromo) calculatedFee = 0;
+    else if (budgetNum <= 200) calculatedFee = 49;
     else if (budgetNum <= 500) calculatedFee = 99;
     else if (budgetNum <= 2500) calculatedFee = 499;
     else if (budgetNum <= 7500) calculatedFee = 1199;
@@ -37,7 +40,9 @@ export default function NewDealForm() {
         body: JSON.stringify({ action: "create_payment", ...form })
       });
       const data = await res.json();
-      if (data.payment_url) {
+      if (data.bypass && data.room_url) {
+        window.location.href = data.room_url;
+      } else if (data.payment_url) {
         window.location.href = data.payment_url;
       } else {
         alert("Server Error: " + JSON.stringify(data));
@@ -73,16 +78,21 @@ export default function NewDealForm() {
         <h4>3. Project & Fee Calculation</h4>
         <input required placeholder="Project Name / Scope" style={inputStyle} onChange={(e) => update("projectName", e.target.value)} />
         <input required type="number" placeholder="Project Cost / Budget (in ₹)" style={inputStyle} onChange={(e) => update("budget", e.target.value)} />
+        <input placeholder="Promo / Access Code (Optional)" style={{ ...inputStyle, textTransform: "uppercase" }} value={form.promoCode} onChange={(e) => update("promoCode", e.target.value)} />
 
         {budgetNum > 0 && (
-          <div style={{ padding: 12, background: "#eef6ff", border: "1px solid #b6d4fe", borderRadius: 6, marginBottom: 14, fontWeight: "bold" }}>
-            Urjitam Deal Shield Fee: ₹{calculatedFee}
+          <div style={{ padding: 12, background: isDowntownPromo ? "#ecfdf5" : "#eef6ff", border: isDowntownPromo ? "1px solid #6ee7b7" : "1px solid #b6d4fe", borderRadius: 6, marginBottom: 14, fontWeight: "bold", color: isDowntownPromo ? "#065f46" : "#000" }}>
+            {isDowntownPromo
+              ? "✅ Promo Applied (DOWNTOWN): ₹0 — Free Test Access"
+              : `Urjitam Deal Shield Fee: ₹${calculatedFee}`}
           </div>
         )}
 
         <button disabled={loading} type="submit"
-          style={{ width: "100%", padding: 14, background: "#0070f3", color: "#fff", fontSize: 16, fontWeight: "bold", border: "none", borderRadius: 6, cursor: "pointer" }}>
-          {loading ? "Generating Razorpay Payment..." : `Proceed to Pay ₹${budgetNum > 0 ? calculatedFee : ""}`}
+          style={{ width: "100%", padding: 14, background: isDowntownPromo ? "#059669" : "#0070f3", color: "#fff", fontSize: 16, fontWeight: "bold", border: "none", borderRadius: 6, cursor: "pointer" }}>
+          {loading
+            ? (isDowntownPromo ? "Creating Free Test Room..." : "Generating Razorpay Payment...")
+            : (isDowntownPromo ? "Enter Deal Room Free (DOWNTOWN)" : `Proceed to Pay ₹${budgetNum > 0 ? calculatedFee : ""}`)}
         </button>
       </form>
     </div>
