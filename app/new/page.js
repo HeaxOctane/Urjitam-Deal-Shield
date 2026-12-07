@@ -1,8 +1,6 @@
 "use client";
 import { useState } from "react";
 
-const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzCx59IoROBg2kkfZO37D-Cb6BGy2SuLq_CDbQsMhR4eajH45lNoVMHgsDveQFYISPWAA/exec/api/pay";
-
 export default function NewDealForm() {
   const [loading, setLoading] = useState(false);
   const [form, setForm] = useState({
@@ -11,6 +9,7 @@ export default function NewDealForm() {
     projectName: "", budget: ""
   });
 
+  // EDIT YOUR PRICE TIERS HERE
   const budgetNum = Number(form.budget) || 0;
   let calculatedFee = 500;
   if (budgetNum > 50000) calculatedFee = 3000;
@@ -20,16 +19,16 @@ export default function NewDealForm() {
     e.preventDefault();
     setLoading(true);
     try {
-      const res = await fetch(SCRIPT_URL, {
+      const res = await fetch("/api/pay", {
         method: "POST",
-        headers: { "Content-Type": "text/plain" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "create_payment", ...form })
       });
       const data = await res.json();
       if (data.payment_url) {
         window.location.href = data.payment_url;
       } else {
-        alert("Razorpay Error: " + JSON.stringify(data));
+        alert("Server Error: " + JSON.stringify(data));
         setLoading(false);
       }
     } catch (err) {
