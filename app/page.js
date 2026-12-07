@@ -3,7 +3,7 @@ import { useEffect, useState, useRef } from "react";
 import { createClient } from "@supabase/supabase-js";
 
 const supabase = createClient(
-  "https://supabase.co",
+  "https://" + "ffqihfqovtvkhplihurh.supabase.co",
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZmcWloZnFvdnR2a2hwbGlodXJoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2MjQ0NzcsImV4cCI6MjExMjIwMDQ3N30.O6As4Z60FWyH3MJPVxMY12jLs47CmoVqsYbuARsMK_o"
 );
 
@@ -34,32 +34,48 @@ export default function ChatRoom() {
 
     if (!id) return;
 
-    supabase.from("deals").select("*").eq("id", id).single().then(async ({ data, error }) => {
-      if (error || !data) {
-        setErrorMsg(error ? error.message : "Room not found.");
-      } else {
-        if (paidRedirect && data.status === "pending_payment") {
-          const { data: updated } = await supabase
-            .from("deals")
-            .update({ status: "active" })
-            .eq("id", id)
-            .select()
-            .single();
-          setDeal(updated || data);
+    supabase
+      .from("deals")
+      .select("*")
+      .eq("id", id)
+      .single()
+      .then(async ({ data, error }) => {
+        if (error || !data) {
+          setErrorMsg(error ? error.message : "Room not found.");
         } else {
-          setDeal(data);
+          if (paidRedirect && data.status === "pending_payment") {
+            const { data: updated } = await supabase
+              .from("deals")
+              .update({ status: "active" })
+              .eq("id", id)
+              .select()
+              .single();
+            setDeal(updated || data);
+          } else {
+            setDeal(data);
+          }
         }
-      }
-    });
+      });
 
-    supabase.from("messages").select("*").eq("deal_id", id).order("created_at", { ascending: true })
+    supabase
+      .from("messages")
+      .select("*")
+      .eq("deal_id", id)
+      .order("created_at", { ascending: true })
       .then(({ data }) => setMessages(data || []));
 
-    const channel = supabase.channel(`room-${id}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: `deal_id=eq.${id}` },
-        (payload) => setMessages((prev) => prev.concat(payload.new)))
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "deals", filter: `id=eq.${id}` },
-        (payload) => setDeal(payload.new))
+    const channel = supabase
+      .channel(`room-${id}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages", filter: `deal_id=eq.${id}` },
+        (payload) => setMessages((prev) => prev.concat(payload.new))
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "deals", filter: `id=eq.${id}` },
+        (payload) => setDeal(payload.new)
+      )
       .subscribe();
 
     return () => supabase.removeChannel(channel);
@@ -70,7 +86,7 @@ export default function ChatRoom() {
   }, [messages]);
 
   const partyBDisplayName = deal?.party_b_name
-    ? String(deal.party_b_name).split("(")[0].trim()
+    ? String(deal.party_b_name).split("(").slice(0, 1).pop().trim()
     : "Party B";
 
   const getPartyBLink = () => `${window.location.origin}?room=${roomId}&role=PartyB`;
@@ -108,8 +124,13 @@ export default function ChatRoom() {
     if (!text.trim() || deal?.status !== "active") return;
     const msg = text;
     setText("");
-    await supabase.from("messages").insert({ deal_id: roomId, sender_role: role, sender_name: name, content: msg });
-    await supabase.from("deals").update({ last_active_at: new Date().toISOString() }).eq("id", roomId);
+    await supabase
+      .from("messages")
+      .insert({ deal_id: roomId, sender_role: role, sender_name: name, content: msg });
+    await supabase
+      .from("deals")
+      .update({ last_active_at: new Date().toISOString() })
+      .eq("id", roomId);
   };
 
   const closeDeal = async () => {
@@ -117,9 +138,15 @@ export default function ChatRoom() {
     await supabase.from("deals").update({ status: "closed" }).eq("id", roomId);
   };
 
-  if (!roomId) return <div style={{ padding: 40, fontFamily: "sans-serif" }}>Urjitam Deal Shield — Invalid Project Link.</div>;
-  if (errorMsg) return <div style={{ padding: 40, fontFamily: "sans-serif", color: "#b91c1c" }}>Error: {errorMsg}</div>;
-  if (!deal) return <div style={{ padding: 40, fontFamily: "sans-serif" }}>Loading Urjitam Deal Shield Room...</div>;
+  if (!roomId) {
+    return <div style={{ padding: 40, fontFamily: "sans-serif" }}>Urjitam Deal Shield — Invalid Project Link.</div>;
+  }
+  if (errorMsg) {
+    return <div style={{ padding: 40, fontFamily: "sans-serif", color: "#b91c1c" }}>Error: {errorMsg}</div>;
+  }
+  if (!deal) {
+    return <div style={{ padding: 40, fontFamily: "sans-serif" }}>Loading Urjitam Deal Shield Room...</div>;
+  }
 
   if (!joined) {
     return (
@@ -144,6 +171,11 @@ export default function ChatRoom() {
       </div>
     );
   }
+
+  const waUrl = "https://" + "https://whatsapp.com" + encodeURIComponent(getInviteMessage());
+  const tgUrl = "https://" + "t.me/share/url?url=" + encodeURIComponent(getPartyBLink()) + "&text=" + encodeURIComponent(getInviteMessage());
+  const mailUrl = "mailto:?subject=" + encodeURIComponent("Urjitam Deal Shield Room: " + deal.project_name) + "&body=" + encodeURIComponent(getInviteMessage());
+  const smsUrl = "sms:?body=" + encodeURIComponent(getInviteMessage());
 
   return (
     <div style={{ maxWidth: 740, margin: "16px auto", background: "#fff", border: "1px solid #ddd", borderRadius: 10, display: "flex", flexDirection: "column", height: "92vh", fontFamily: "sans-serif" }}>
@@ -185,33 +217,19 @@ export default function ChatRoom() {
           {shareMenuOpen && (
             <div style={{ marginTop: 10, padding: 10, background: "#ffffff", border: "1px solid #cbd5e1", borderRadius: 8, display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
               <span style={{ fontSize: 12, color: "#475569", fontWeight: "bold" }}>Select App:</span>
-              <a
-                href={`https://whatsapp.com{encodeURIComponent(getInviteMessage())}`}
-                target="_blank"
-                rel="noreferrer"
-                style={{ padding: "6px 12px", fontSize: 12, fontWeight: "bold", background: "#25D366", color: "#fff", borderRadius: 6, textDecoration: "none" }}
-              >
+              <a href={waUrl} target="_blank" rel="noreferrer" style={{ padding: "6px 12px", fontSize: 12, fontWeight: "bold", background: "#25D366", color: "#fff", borderRadius: 6, textDecoration: "none" }}>
                 WhatsApp
               </a>
-              <a
-                href={`https://t.me{encodeURIComponent(getPartyBLink())}&text=${encodeURIComponent(getInviteMessage())}`}
-                target="_blank"
-                rel="noreferrer"
-                style={{ padding: "6px 12px", fontSize: 12, fontWeight: "bold", background: "#0088cc", color: "#fff", borderRadius: 6, textDecoration: "none" }}
-              >
+              <a href={tgUrl} target="_blank" rel="noreferrer" style={{ padding: "6px 12px", fontSize: 12, fontWeight: "bold", background: "#0088cc", color: "#fff", borderRadius: 6, textDecoration: "none" }}>
                 Telegram
               </a>
-              <a
-                href={`mailto:?subject=${encodeURIComponent("Urjitam Deal Shield Room: " + deal.project_name)}&body=${encodeURIComponent(getInviteMessage())}`}
-                style={{ padding: "6px 12px", fontSize: 12, fontWeight: "bold", background: "#334155", color: "#fff", borderRadius: 6, textDecoration: "none" }}
-              >
+              <a href={mailUrl} style={{ padding: "6px 12px", fontSize: 12, fontWeight: "bold", background: "#334155", color: "#fff", borderRadius: 6, textDecoration: "none" }}>
                 Email App
               </a>
-              <a
-                href={`sms:?body=${encodeURIComponent(getInviteMessage())}`}
-                style={{ padding: "6px 12px", fontSize: 12, fontWeight: "bold", background: "#0284c7", color: "#fff", borderRadius: 6, textDecoration: "none" }}
-              >
-                SMS / Messages
+<a href={smsUrl} style={{ padding: "6px 12px", fontSize: 12, fontWeight: "bold", background: "#0284c7", color: "#fff", borderRadius: 6, textDecoration: "none" }}>
+SMS / Messages
+
+
 )}
 
 )}
@@ -227,8 +245,12 @@ export default function ChatRoom() {
 
 {deal.status === "active" ? (
 <form onSubmit={sendMessage} style={{ display: "flex", borderTop: "1px solid #ddd", padding: 10 }}>
-<input value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a message..."
-style={{ flex: 1, padding: 10, border: "1px solid #cbd5e1", borderRadius: 6 }} />
+<input
+value={text}
+onChange={(e) => setText(e.target.value)}
+placeholder="Type a message..."
+style={{ flex: 1, padding: 10, border: "1px solid #cbd5e1", borderRadius: 6 }}
+/>
 <button type="submit" style={{ marginLeft: 8, padding: "10px 20px", background: "#0070f3", color: "#fff", border: "none", borderRadius: 6, fontWeight: "bold", cursor: "pointer" }}>
 Send
 
