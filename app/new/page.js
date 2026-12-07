@@ -12,8 +12,22 @@ export default function NewDealForm() {
   // EDIT YOUR PRICE TIERS HERE
   const budgetNum = Number(form.budget) || 0;
   let calculatedFee = 500;
-  if (budgetNum > 50000) calculatedFee = 3000;
-  else if (budgetNum > 10000) calculatedFee = 1500;
+  const budgetNum = Number(form.budget) || 0;
+  let calculatedFee = 0;
+  if (budgetNum > 0) {
+    if (budgetNum <= 200) calculatedFee = 49;
+    else if (budgetNum <= 500) calculatedFee = 99;
+    else if (budgetNum <= 2500) calculatedFee = 499;
+    else if (budgetNum <= 7500) calculatedFee = 1199;
+    else if (budgetNum <= 12500) calculatedFee = 1499;
+    else if (budgetNum <= 17500) calculatedFee = 1799;
+    else if (budgetNum <= 22500) calculatedFee = 1999;
+    else if (budgetNum <= 35000) calculatedFee = 2199;
+    else if (budgetNum <= 75000) calculatedFee = 2499;
+    else if (budgetNum <= 125000) calculatedFee = 2999;
+    else if (budgetNum <= 250000) calculatedFee = 4999;
+    else calculatedFee = Math.round(budgetNum * 0.02);
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault();
