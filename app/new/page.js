@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 
-const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzCx59IoROBg2kkfZO37D-Cb6BGy2SuLq_CDbQsMhR4eajH45lNoVMHgsDveQFYISPWAA/exec";
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzCx59IoROBg2kkfZO37D-Cb6BGy2SuLq_CDbQsMhR4eajH45lNoVMHgsDveQFYISPWAA/exec/api/pay";
 
 export default function NewDealForm() {
   const [loading, setLoading] = useState(false);
