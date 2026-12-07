@@ -7,6 +7,13 @@ const supabase = createClient(
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZmcWloZnFvdnR2a2hwbGlodXJoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2MjQ0NzcsImV4cCI6MjExMjIwMDQ3N30.O6As4Z60FWyH3MJPVxMY12jLs47CmoVqsYbuARsMK_o"
 );
 
+function extractCleanName(rawName, fallback) {
+  if (!rawName) return fallback;
+  const cleaned = String(rawName).split("(").slice(0, 1).pop().trim();
+  if (!cleaned || cleaned.toLowerCase().startsWith("undefined")) return fallback;
+  return cleaned;
+}
+
 export default function ChatRoom() {
   const [deal, setDeal] = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
@@ -43,6 +50,7 @@ export default function ChatRoom() {
         if (error || !data) {
           setErrorMsg(error ? error.message : "Room not found.");
         } else {
+          let loadedDeal = data;
           if (paidRedirect && data.status === "pending_payment") {
             const { data: updated } = await supabase
               .from("deals")
@@ -50,9 +58,16 @@ export default function ChatRoom() {
               .eq("id", id)
               .select()
               .single();
-            setDeal(updated || data);
-          } else {
-            setDeal(data);
+            if (updated) loadedDeal = updated;
+          }
+          setDeal(loadedDeal);
+
+          if (r === "Customer") {
+            const prefillA = extractCleanName(loadedDeal.customer_name, "");
+            if (prefillA) setName(prefillA);
+          } else if (r === "PartyB") {
+            const prefillB = extractCleanName(loadedDeal.party_b_name, "");
+            if (prefillB) setName(prefillB);
           }
         }
       });
@@ -85,9 +100,8 @@ export default function ChatRoom() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  const partyBDisplayName = deal?.party_b_name
-    ? String(deal.party_b_name).split("(").slice(0, 1).pop().trim()
-    : "Party B";
+  const partyADisplayName = extractCleanName(deal?.customer_name, "Party A");
+  const partyBDisplayName = extractCleanName(deal?.party_b_name, "Party B");
 
   const getPartyBLink = () => `${window.location.origin}?room=${roomId}&role=PartyB`;
 
@@ -137,7 +151,7 @@ export default function ChatRoom() {
     if (!confirm("Close this deal permanently? Chat will lock.")) return;
     await supabase.from("deals").update({ status: "closed" }).eq("id", roomId);
   };
-   if (!roomId) {
+  if (!roomId) {
     return <div style={{ padding: 40, fontFamily: "sans-serif" }}>Urjitam Deal Shield — Invalid Project Link.</div>;
   }
   if (errorMsg) {
@@ -148,12 +162,19 @@ export default function ChatRoom() {
   }
 
   if (!joined) {
+    const joiningLabel =
+      role === "Customer"
+        ? `${partyADisplayName} (Party A)`
+        : role === "PartyB"
+        ? `${partyBDisplayName} (Party B)`
+        : role;
+
     return (
       <div style={{ maxWidth: 420, margin: "80px auto", padding: 24, background: "#fff", border: "1px solid #ddd", borderRadius: 10, fontFamily: "sans-serif" }}>
         <div style={{ fontSize: 12, fontWeight: "bold", color: "#0f172a", marginBottom: 4 }}>URJITAM DEAL SHIELD</div>
         <h3 style={{ margin: "0 0 8px" }}>{deal.project_name}</h3>
         <p style={{ fontSize: 14, color: "#475569" }}>
-          Joining as: <strong>{role === "Customer" ? "Party A (Room Creator)" : role === "PartyB" ? partyBDisplayName : role}</strong>
+          Joining as: <strong>{joiningLabel}</strong>
         </p>
         <input
           placeholder="Enter your full name"
@@ -171,8 +192,8 @@ export default function ChatRoom() {
     );
   }
 
-  const waUrl = "https://whatsapp.com" + encodeURIComponent(getInviteMessage());
-  const tgUrl = "https://t.me" + encodeURIComponent(getPartyBLink()) + "&text=" + encodeURIComponent(getInviteMessage());
+  const waUrl = "https://" + "https://whatsapp.com" + encodeURIComponent(getInviteMessage());
+  const tgUrl = "https://" + "t.me/share/url?url=" + encodeURIComponent(getPartyBLink()) + "&text=" + encodeURIComponent(getInviteMessage());
   const mailUrl = "mailto:?subject=" + encodeURIComponent("Urjitam Deal Shield Room: " + deal.project_name) + "&body=" + encodeURIComponent(getInviteMessage());
   const smsUrl = "sms:?body=" + encodeURIComponent(getInviteMessage());
 
