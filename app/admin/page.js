@@ -42,7 +42,6 @@ function normalizeSearchQuery(raw) {
   }
   return trimmed;
 }
-
 export default function AdminCommandCenter() {
   const [userEmail, setUserEmail] = useState("");
   const [authLoading, setAuthLoading] = useState(true);
@@ -59,6 +58,7 @@ export default function AdminCommandCenter() {
   const [busyRoomId, setBusyRoomId] = useState("");
   const [deleteModalRoom, setDeleteModalRoom] = useState(null);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const code = params.get("code");
@@ -127,7 +127,6 @@ export default function AdminCommandCenter() {
 
     return () => supabase.removeChannel(channel);
   }, [isAdmin]);
-
   const sendAdminLogin = async (e) => {
     e.preventDefault();
     const target = loginInput.trim().toLowerCase();
@@ -150,14 +149,14 @@ export default function AdminCommandCenter() {
   };
 
   const markTicketResolved = async (room) => {
-    if (!window.confirm(`Mark support ticket for "${room.title || room.id}" as RESOLVED?`)) return;
+    if (!window.confirm(`Mark support ticket for "${room.title || room.id}" as RESOLVED and notify the customer?`)) return;
     setBusyRoomId(room.id);
     const { error } = await supabase.from("messages").insert({
       deal_id: room.id,
       sender_role: "Admin",
       sender_name: "Urjitam Admin",
       sender_email: userEmail,
-      content: `[TICKET RESOLVED] Support query marked as resolved by ${userEmail} on ${formatDateTime(new Date().toISOString())}.`
+      content: `✅ [TICKET RESOLVED] Your support ticket has been resolved by Urjitam Admin (${userEmail}) on ${formatDateTime(new Date().toISOString())}.`
     });
     if (error) {
       alert("Error marking ticket resolved: " + error.message);
@@ -291,7 +290,7 @@ export default function AdminCommandCenter() {
       if (txt.includes("[TICKET RESOLVED]")) {
         if (ticketStatus === "none") {
           ticketStatus = "resolved";
-          resolvedInfo = txt.replace("[TICKET RESOLVED]", "").trim();
+          resolvedInfo = txt.replace("✅ [TICKET RESOLVED]", "").replace("[TICKET RESOLVED]", "").trim();
         }
         continue;
       }
@@ -427,7 +426,6 @@ export default function AdminCommandCenter() {
     a.download = `DealShield_${filterTab.toUpperCase()}_Report_${Date.now()}.csv`;
     a.click();
   };
-
   const ADMIN_STYLES = `
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { background: #060e21; color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
@@ -442,12 +440,13 @@ export default function AdminCommandCenter() {
     .adm-search:focus { border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18); }
     .adm-clear-btn { position: absolute; right: 10px; background: none; border: none; color: #94a3b8; font-size: 15px; cursor: pointer; }
     .adm-list { display: flex; flex-direction: column; gap: 12px; }
-    .adm-row { background: #0b1833; border: 1px solid #1e3a6e; border-radius: 16px; padding: 16px 20px; display: grid; grid-template-columns: 1.4fr 1.6fr 1.2fr; gap: 16px; align-items: center; transition: border-color 0.2s; }
+    .adm-row { background: #0b1833; border: 1px solid #1e3a6e; border-radius: 16px; padding: 16px 20px; display: grid; grid-template-columns: minmax(250px, 1.35fr) minmax(280px, 1.55fr) minmax(240px, 1.15fr); gap: 16px; align-items: center; transition: border-color 0.2s; }
     .adm-row:hover { border-color: #38bdf8; }
-    .adm-row.priority { background: linear-gradient(90deg, rgba(220, 38, 38, 0.18) 0%, #0e1f42 45%); border: 1.5px solid #f87171; box-shadow: 0 0 24px rgba(239, 68, 68, 0.22); }
-    @media (max-width: 900px) { .adm-row { grid-template-columns: 1fr; } }
+    .adm-row.priority { background: linear-gradient(90deg, rgba(220, 38, 38, 0.16) 0%, #0e1f42 45%); border: 1.5px solid #f87171; box-shadow: 0 0 24px rgba(239, 68, 68, 0.18); }
+    .adm-row.ticket-expanded { grid-template-columns: 1fr; align-items: stretch; }
+    @media (max-width: 960px) { .adm-row { grid-template-columns: 1fr; } }
     .adm-pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
-    .adm-btn { background: #163163; border: 1px solid #2d5599; color: #e0f2fe; padding: 7px 11px; border-radius: 9px; font-size: 12px; font-weight: 600; text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+    .adm-btn { background: #163163; border: 1px solid #2d5599; color: #e0f2fe; padding: 7px 11px; border-radius: 9px; font-size: 12px; font-weight: 600; text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
     .adm-btn:hover { background: #2563eb; border-color: #60a5fa; color: #fff; }
     .adm-btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .adm-btn-primary { background: #2563eb; border-color: #60a5fa; color: #fff; }
@@ -458,6 +457,7 @@ export default function AdminCommandCenter() {
     .adm-btn-red { background: rgba(239, 68, 68, 0.18); border-color: rgba(248, 113, 113, 0.45); color: #fca5a5; }
     .adm-btn-red:hover { background: #dc2626; color: #fff; }
   `;
+
   if (authLoading) {
     return (
       <div style={{ minHeight: "100vh", background: "#060e21", color: "#93c5fd", display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -499,7 +499,6 @@ export default function AdminCommandCenter() {
       </div>
     );
   }
-
   return (
     <>
       <style>{ADMIN_STYLES}</style>
@@ -570,13 +569,22 @@ export default function AdminCommandCenter() {
           {visibleDeals.map((room) => {
             const roomUrl = `/?room=${room.id}`;
             const isBusy = busyRoomId === room.id;
-            const previewText = room.latestMsg
+            const isTicketView = filterTab === "priority" || filterTab === "resolved";
+            const rawPreview = room.latestMsg
               ? `${room.latestMsg.sender_name}: ${room.latestMsg.content || (room.latestMsg.file_name ? `📎 ${room.latestMsg.file_name}` : "Attachment")}`
               : "No messages sent yet.";
+            const cleanPreviewText = rawPreview.includes("[SUPPORT TICKET]")
+              ? `${room.latestMsg?.sender_name || "Participant"}: 🎫 Raised a support ticket`
+              : rawPreview.includes("[TICKET RESOLVED]")
+              ? "✅ Ticket marked as resolved"
+              : rawPreview;
 
             return (
-              <div key={room.id} className={`adm-row ${room.needsAdminAttention ? "priority" : ""}`}>
-                <div>
+              <div
+                key={room.id}
+                className={`adm-row ${room.needsAdminAttention ? "priority" : ""} ${isTicketView ? "ticket-expanded" : ""}`}
+              >
+                <div style={{ minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
                     <span style={{ fontSize: 15, fontWeight: room.needsAdminAttention ? 800 : 700, color: "#ffffff" }}>
                       {room.title || "Untitled Deal Room"}
@@ -592,9 +600,15 @@ export default function AdminCommandCenter() {
                     </span>
 
                     {room.needsAdminAttention && (
-                      <span className="adm-pill" style={{ background: "#dc2626", color: "#ffffff" }}>
-                        {room.attentionReason} by {room.attentionSender}
-                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setFilterTab("priority")}
+                        className="adm-pill"
+                        style={{ background: "#dc2626", color: "#ffffff", border: "none", cursor: "pointer" }}
+                        title="Click to open ticket details in Open Tickets tab"
+                      >
+                        {room.attentionReason} • View
+                      </button>
                     )}
 
                     {room.ticketStatus === "resolved" && (
@@ -612,8 +626,7 @@ export default function AdminCommandCenter() {
                     <strong>Created:</strong> {formatDateTime(room.created_at)} • <strong>Parties:</strong> {room.customer_name || "Party A"} &amp; {room.party_b_name || "Party B"}
                   </div>
                 </div>
-
-                <div style={{ background: "#071126", border: "1px solid #1e3a6e", borderRadius: 12, padding: "10px 14px" }}>
+                <div style={{ background: "#071126", border: "1px solid #1e3a6e", borderRadius: 12, padding: "10px 14px", minWidth: 0 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, marginBottom: 4 }}>
                     <span style={{ color: room.inactivity.isStale ? "#fca5a5" : "#38bdf8", fontWeight: 700 }}>
                       ⏱ {room.inactivity.label}
@@ -622,23 +635,31 @@ export default function AdminCommandCenter() {
                       {room.latestMsg ? formatDateTime(room.latestMsg.created_at) : ""}
                     </span>
                   </div>
-                  <p style={{ fontSize: 13, color: room.needsAdminAttention ? "#ffffff" : "#cbd5e1", fontWeight: room.needsAdminAttention ? 700 : 400, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {previewText}
-                  </p>
 
-                  {room.ticketDetails && (
-                    <div style={{ marginTop: 8, paddingTop: 8, borderTop: `1px solid ${room.ticketStatus === "resolved" ? "rgba(16,185,129,0.4)" : "rgba(248,113,113,0.45)"}`, display: "flex", flexDirection: "column", gap: 6 }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 11, color: room.ticketStatus === "resolved" ? "#6ee7b7" : "#fecaca" }}>
-                        <span><strong>🏢 {room.ticketDetails.company}</strong> • <strong>Room ID:</strong> <code>{room.id}</code></span>
-                        <span style={{ fontWeight: 700 }}>{room.ticketStatus === "resolved" ? "✅ RESOLVED" : "🔴 UNRESOLVED"}</span>
+                  {!isTicketView && (
+                    <p style={{ fontSize: 13, color: room.needsAdminAttention ? "#ffffff" : "#cbd5e1", fontWeight: room.needsAdminAttention ? 700 : 400, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {cleanPreviewText}
+                    </p>
+                  )}
+
+                  {isTicketView && room.ticketDetails && (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 4 }}>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, fontSize: 12, color: "#e2e8f0" }}>
+                        <span><strong>🏢 Company:</strong> {room.ticketDetails.company}</span>
+                        <span><strong>🆔 Room ID:</strong> <code>{room.id}</code></span>
+                        <span><strong>📧 Email:</strong> {room.ticketDetails.email}</span>
+                        {room.ticketDetails.phone && <span><strong>📱 Phone:</strong> {room.ticketDetails.phone}</span>}
                       </div>
-                      <div style={{ fontSize: 12, color: "#ffffff", background: room.ticketStatus === "resolved" ? "rgba(16,185,129,0.14)" : "rgba(220,38,38,0.22)", padding: "6px 8px", borderRadius: 6, whiteSpace: "pre-wrap" }}>
-                        {room.ticketDetails.query}
+
+                      <div style={{ fontSize: 13, color: "#ffffff", background: room.ticketStatus === "resolved" ? "rgba(16,185,129,0.14)" : "rgba(220,38,38,0.18)", border: `1px solid ${room.ticketStatus === "resolved" ? "rgba(16,185,129,0.35)" : "rgba(248,113,113,0.4)"}`, padding: "10px 12px", borderRadius: 8, whiteSpace: "pre-wrap", lineHeight: 1.45 }}>
+                        <strong>Query:</strong> {room.ticketDetails.query}
                       </div>
+
                       {room.resolvedInfo && (
-                        <div style={{ fontSize: 11, color: "#6ee7b7" }}>{room.resolvedInfo}</div>
+                        <div style={{ fontSize: 11, color: "#6ee7b7" }}>✅ {room.resolvedInfo}</div>
                       )}
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                         {room.ticketDetails.phone && (
                           <a href={`tel:${room.ticketDetails.phone}`} className="adm-btn adm-btn-green">
                             📞 Call {room.ticketDetails.phone}
@@ -666,23 +687,29 @@ export default function AdminCommandCenter() {
                       </div>
                     </div>
                   )}
-
-                  {!room.ticketDetails && room.needsAdminAttention && (
-                    <div style={{ marginTop: 8, paddingTop: 6, borderTop: "1px solid rgba(248,113,113,0.45)", display: "flex", justifyContent: "flex-end" }}>
-                      <button
-                        disabled={isBusy}
-                        type="button"
-                        onClick={() => markTicketResolved(room)}
-                        className="adm-btn adm-btn-green"
-                        style={{ background: "#059669", color: "#ffffff" }}
-                      >
-                        ✓ Mark Alert Resolved
-                      </button>
+                  {isTicketView && !room.ticketDetails && (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 4 }}>
+                      <p style={{ fontSize: 13, color: "#ffffff", whiteSpace: "pre-wrap" }}>{rawPreview}</p>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                        <a href={roomUrl} target="_blank" rel="noreferrer" className="adm-btn adm-btn-primary">
+                          Visit Room →
+                        </a>
+                        {room.needsAdminAttention && (
+                          <button
+                            disabled={isBusy}
+                            type="button"
+                            onClick={() => markTicketResolved(room)}
+                            className="adm-btn adm-btn-green"
+                            style={{ background: "#059669", color: "#ffffff" }}
+                          >
+                            ✓ Mark Alert Resolved
+                          </button>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>
-
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, justifyContent: "flex-end" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, justifyContent: isTicketView ? "flex-start" : "flex-end" }}>
                   <button type="button" onClick={() => downloadOfflineTranscript(room, "Backup")} className="adm-btn" title="Download HTML transcript">
                     📥 Backup
                   </button>
