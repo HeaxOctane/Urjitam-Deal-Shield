@@ -19,7 +19,6 @@ function maskEmail(email) {
   const parts = email.split("@");
   return parts[0].slice(0, 2) + "***@" + parts[1];
 }
-
 export default function ChatRoom() {
   const [deal, setDeal] = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
@@ -116,7 +115,6 @@ export default function ChatRoom() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
-
   const sendDeviceAccessLink = async (e) => {
     e.preventDefault();
     const target = loginEmailInput.trim().toLowerCase();
@@ -210,289 +208,399 @@ export default function ChatRoom() {
     const file = e.target.files?.[0];
     if (!file || deal?.status !== "active") return;
     setUploading(true);
-    const safeName = Date.now() + "_" + file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
     const filePath = `${roomId}/${safeName}`;
-    const { error } = await supabase.storage.from("deal-files").upload(filePath, file);
-    if (error) {
-      alert("Upload failed: " + error.message);
+
+    const { error: uploadErr } = await supabase.storage.from("deal-files").upload(filePath, file);
+    if (uploadErr) {
+      alert("Upload failed: " + uploadErr.message);
       setUploading(false);
       return;
     }
+
     await supabase.from("messages").insert({
       deal_id: roomId,
       sender_role: getSenderRole(),
       sender_name: getSenderLabel(),
       sender_email: userEmail,
-      content: file.name,
+      content: "",
       file_url: filePath,
       file_name: file.name,
-      file_type: file.type || "application/octet-stream"
+      file_type: file.type
     });
+    await supabase.from("deals").update({ last_active_at: new Date().toISOString() }).eq("id", roomId);
     setUploading(false);
-    e.target.value = "";
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  const downloadChatBackup = () => {
-    const lines = [
-      `URJITAM DEAL SHIELD — VERIFIED CHAT BACKUP`,
-      `Project: ${deal.project_name}`,
-      `Room ID: ${roomId}`,
-      `Status: ${deal.status.toUpperCase()}`,
-      `Party A: ${deal.customer_name} (${deal.customer_email})`,
-      `Party B: ${deal.party_b_name} (${deal.party_b_email})`,
-      `Authorized Members: ${(deal.allowed_emails || []).join(", ")}`,
-      `Exported By: ${userEmail} on ${new Date().toLocaleString()}`,
-      `------------------------------------------------------------`,
-      ...messages.map((m) => {
-        const time = new Date(m.created_at).toLocaleString();
-        const replyTag = m.reply_preview ? ` [Replying to ${m.reply_sender}: "${m.reply_preview}"]` : "";
-        const mediaTag = m.file_name ? ` [Attachment: ${m.file_name}]` : "";
-return [${time}] ${m.sender_name} (${m.sender_role}):${replyTag}${mediaTag} ${m.content};
-})
-];
-const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
-const url = URL.createObjectURL(blob);
-const a = document.createElement("a");
-a.href = url;
-a.download = Urjitam_Deal_Backup_${deal.project_name.replace(/[^a-zA-Z0-9]/g, "_")}.txt;
-a.click();
-};
-const closeDeal = async () => {
-if (!confirm("Close this deal permanently? Chat will lock.")) return;
-await supabase.from("deals").update({ status: "closed" }).eq("id", roomId);
-};
-if (!roomId) {
-return (
-<div style={{ maxWidth: 750, margin: "40px auto", padding: 24, fontFamily: "sans-serif", lineHeight: 1.6, color: "#222" }}>
-🛡️ Urjitam Deal Shield
-Verified third-party project coordination and observer-monitored deal rooms for businesses and service providers across India.
-<a href="/new" style={{ display: "inline-block", padding: "12px 24px", background: "#0070f3", color: "#fff", textDecoration: "none", borderRadius: 6, fontWeight: "bold", margin: "12px 0" }}>
-Start a New Protected Deal →
+  const copyRoomLink = () => {
+    navigator.clipboard.writeText(window.location.href);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  const allowedEmails = (deal?.allowed_emails || []).map((x) => String(x).toLowerCase().trim());
+  const hasRoomAccess =
+    Boolean(userEmail) &&
+    (allowedEmails.includes(userEmail) || DEFAULT_OBSERVERS.includes(userEmail) || isObserverTeam);
+  const mediaMessages = messages.filter((m) => m.file_url);
 
-Service Fee Schedule (INR)
-Project Value up to ₹200: ₹49 | Up to ₹500: ₹99 | Up to ₹2,500: ₹499 | Up to ₹7,500: ₹1,199 | Up to ₹12,500: ₹1,499 | Up to ₹17,500: ₹1,799 | Up to ₹22,500: ₹1,999 | Up to ₹35,000: ₹2,199 | Up to ₹75,000: ₹2,499 | Up to ₹1,25,000: ₹2,999 | Up to ₹2,50,000: ₹4,999 | Above ₹2,50,000: 2% of project value.
-<hr style={{ margin: "24px 0" }} />
-Terms & Conditions
-Urjitam Deal Shield provides a digital project communication room with observer oversight. Both parties agree to share accurate project details and conduct communication professionally within the assigned room. Rooms inactive for 15 days are automatically paused.
-Privacy Policy
-We collect party names, email addresses, phone numbers, organization names, and city details solely to create project rooms, process payments via Razorpay, and send deal notifications. We never sell user data to third parties. Closed room records are deleted after 30 days.
-Cancellation & Refund Policy
-Deal shield facilitation fees are non-refundable once the private project room is generated and invitation links are dispatched to both parties. For duplicate payments or technical billing errors, contact support within 48 hours for a full refund processed within 5–7 business days.
-Contact Us
-| Pune, Maharashtra, India
+  if (authLoading || (!deal && !errorMsg && roomId)) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center p-6">
+        <div className="text-center space-y-2">
+          <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-sm text-slate-400">Verifying Deal Shield session...</p>
+        </div>
+      </div>
+    );
+  }
 
-Email: YOUR_EMAIL@gmail.com | Phone: +91-YOUR_PHONE
-);
+  if (!roomId || errorMsg) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-3">
+          <h1 className="text-lg font-semibold text-red-400">Room Unavailable</h1>
+          <p className="text-sm text-slate-400">{errorMsg || "Invalid or missing Deal Shield room link."}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!userEmail) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-5">
+          <div>
+            <span className="inline-block text-xs font-semibold uppercase tracking-wider text-emerald-400 bg-emerald-950/60 border border-emerald-800/50 px-2.5 py-1 rounded-full">
+              Deal Shield Security
+            </span>
+            <h1 className="text-xl font-bold mt-3">{deal?.title || "Protected Deal Room"}</h1>
+            <p className="text-xs text-slate-400 mt-1">
+              Verify your registered email to unlock end-to-end logged communication.
+            </p>
+          </div>
+
+          {linkSent ? (
+            <div className="bg-emerald-950/40 border border-emerald-800/60 rounded-xl p-4 space-y-2">
+              <p className="text-sm font-medium text-emerald-300">Verification link sent!</p>
+              <p className="text-xs text-slate-300">
+                Check <span className="font-semibold">{loginEmailInput}</span> and click the magic link to enter this room.
+              </p>
+              <button
+                type="button"
+                onClick={() => setLinkSent(false)}
+                className="text-xs text-emerald-400 underline pt-1"
+              >
+                Use a different email
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={sendDeviceAccessLink} className="space-y-3">
+              <input
+                type="email"
+                required
+                value={loginEmailInput}
+                onChange={(e) => setLoginEmailInput(e.target.value)}
+                placeholder="Enter your registered email..."
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+              />
+              <button
+                type="submit"
+                disabled={sendingLink}
+                className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-medium text-sm py-2.5 rounded-xl transition"
+              >
+                {sendingLink ? "Sending Access Link..." : "Send Secure Access Link"}
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (!hasRoomAccess) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-slate-900 border border-red-900/50 rounded-2xl p-6 text-center space-y-4">
+          <h2 className="text-lg font-bold text-red-400">Access Restricted</h2>
+          <p className="text-sm text-slate-400">
+            Signed in as <span className="text-slate-200 font-medium">{userEmail}</span>, which is not authorized for this Deal Shield room.
+          </p>
+          <button
+            type="button"
+            onClick={switchAccount}
+            className="px-4 py-2 bg-slate-800 hover:bg-slate-700 rounded-xl text-xs font-medium text-slate-200"
+          >
+            Switch Email Account
+          </button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col max-w-4xl mx-auto border-x border-slate-800/80">
+      {/* Header */}
+      <header className="sticky top-0 z-20 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+            <h1 className="font-semibold text-sm sm:text-base truncate">
+              {deal?.title || `Deal Room #${roomId.slice(0, 8)}`}
+            </h1>
+            <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 shrink-0">
+              {deal?.status === "active" ? "Active" : deal?.status || "Pending"}
+            </span>
+          </div>
+          <p className="text-xs text-slate-400 truncate mt-0.5">
+            {partyAName} &amp; {partyBName} • Signed in as {getSenderLabel()}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0 relative">
+          <button
+            type="button"
+            onClick={() => setShowMediaGallery(!showMediaGallery)}
+            className="px-2.5 py-1.5 text-xs bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700"
+          >
+            Files ({mediaMessages.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowMembers(!showMembers)}
+            className="px-2.5 py-1.5 text-xs bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700"
+          >
+            Members
+          </button>
+          <button
+            type="button"
+            onClick={() => setShareMenuOpen(!shareMenuOpen)}
+            className="px-2.5 py-1.5 text-xs bg-emerald-600/20 text-emerald-300 hover:bg-emerald-600/30 rounded-lg border border-emerald-700/50"
+          >
+            {copied ? "Copied!" : "Share"}
+          </button>
+
+          {shareMenuOpen && (
+            <div className="absolute right-0 top-10 w-56 bg-slate-900 border border-slate-700 rounded-xl shadow-xl p-2 z-30 space-y-1">
+              <button
+                type="button"
+                onClick={() => { copyRoomLink(); setShareMenuOpen(false); }}
+                className="w-full text-left px-3 py-2 text-xs hover:bg-slate-800 rounded-lg"
+              >
+                Copy Room Invite Link
+              </button>
+              <button
+                type="button"
+                onClick={switchAccount}
+                className="w-full text-left px-3 py-2 text-xs text-red-400 hover:bg-slate-800 rounded-lg"
+              >
+                Sign Out ({maskEmail(userEmail)})
+              </button>
+            </div>
+          )}
+        </div>
+      </header>
+
+      {/* Pending Payment Banner */}
+      {deal?.status !== "active" && (
+        <div className="bg-amber-950/60 border-b border-amber-800/60 px-4 py-2.5 text-xs text-amber-200 flex items-center justify-between gap-2">
+          <span>This room is currently locked ({deal?.status}). Messaging unlocks once activated.</span>
+          {deal?.payment_link && (
+            <a
+              href={deal.payment_link}
+              target="_blank"
+              rel="noreferrer"
+              className="px-3 py-1 bg-amber-500 text-slate-950 font-semibold rounded-lg shrink-0"
+            >
+              Complete Payment
+            </a>
+          )}
+        </div>
+      )}
+
+      {/* Members Panel */}
+      {showMembers && (
+        <div className="bg-slate-900 border-b border-slate-800 p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Authorized Room Members</h3>
+            <button type="button" onClick={() => setShowMembers(false)} className="text-xs text-slate-400 hover:text-white">
+              Close
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {allowedEmails.map((em) => (
+              <span key={em} className="text-xs bg-slate-800 border border-slate-700 px-2.5 py-1 rounded-full text-slate-300">
+                {em}
+              </span>
+            ))}
+          </div>
+          <form onSubmit={grantMemberAccess} className="flex gap-2">
+            <input
+              type="email"
+              value={newMemberEmail}
+              onChange={(e) => setNewMemberEmail(e.target.value)}
+              placeholder="Add participant email..."
+              className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+            />
+            <button type="submit" className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 rounded-lg text-xs font-medium">
+              Grant Access
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Media Gallery Panel */}
+      {showMediaGallery && (
+        <div className="bg-slate-900 border-b border-slate-800 p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Shared Deal Files</h3>
+            <button type="button" onClick={() => setShowMediaGallery(false)} className="text-xs text-slate-400 hover:text-white">
+              Close
+            </button>
+          </div>
+          {mediaMessages.length === 0 ? (
+            <p className="text-xs text-slate-500">No files uploaded in this room yet.</p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {mediaMessages.map((m) => (
+                <a
+                  key={m.id}
+                  href={signedUrls[m.id] || "#"}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center justify-between bg-slate-950 border border-slate-800 hover:border-slate-700 rounded-lg px-3 py-2 text-xs"
+                >
+                  <span className="truncate text-emerald-400">{m.file_name || "Attachment"}</span>
+                  <span className="text-slate-500 ml-2 shrink-0">{m.sender_name}</span>
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Messages Feed */}
+      <main className="flex-1 overflow-y-auto p-4 space-y-3">
+        {messages.map((m) => {
+          if (m.sender_role === "System") {
+            return (
+              <div key={m.id} className="text-center my-2">
+                <span className="inline-block text-[11px] bg-slate-900 border border-slate-800 text-slate-400 px-3 py-1 rounded-full">
+                  {m.content}
+                </span>
+              </div>
+            );
+          }
+
+          const isMine = String(m.sender_email || "").toLowerCase().trim() === userEmail;
+          const fileLink = signedUrls[m.id];
+
+          return (
+            <div key={m.id} className={`flex flex-col ${isMine ? "items-end" : "items-start"}`}>
+              <div className="flex items-center gap-2 mb-1 px-1">
+                <span className="text-[11px] font-medium text-slate-400">
+                  {m.sender_name} ({m.sender_role})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setReplyTo(m)}
+                  className="text-[10px] text-slate-500 hover:text-emerald-400"
+                >
+                  Reply
+                </button>
+              </div>
+
+              <div
+                className={`max-w-[82%] sm:max-w-[70%] rounded-2xl px-3.5 py-2.5 text-sm space-y-1.5 ${
+                  isMine
+                    ? "bg-emerald-600 text-white rounded-br-sm"
+                    : "bg-slate-900 border border-slate-800 text-slate-100 rounded-bl-sm"
+                }`}
+              >
+                {m.reply_preview && (
+                  <div className="text-xs bg-black/25 border-l-2 border-emerald-300 pl-2 py-1 rounded">
+                    <span className="font-semibold block text-[11px] opacity-80">{m.reply_sender}</span>
+                    <span className="line-clamp-1 opacity-75">{m.reply_preview}</span>
+                  </div>
+                )}
+
+                {m.file_url && (
+                  <div>
+                    {fileLink ? (
+                      m.file_type?.startsWith("image/") ? (
+                        <a href={fileLink} target="_blank" rel="noreferrer">
+                          <img src={fileLink} alt={m.file_name} className="max-h-60 rounded-lg object-cover" />
+                        </a>
+                      ) : (
+                        <a
+                          href={fileLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 underline text-xs font-medium"
+                        >
+                          📎 {m.file_name || "Download File"}
+                        </a>
+                      )
+                    ) : (
+                      <span className="text-xs opacity-70">Loading attachment...</span>
+                    )}
+                  </div>
+                )}
+
+                {m.content && <p className="whitespace-pre-wrap break-words">{m.content}</p>}
+              </div>
+            </div>
+          );
+        })}
+        <div ref={bottomRef} />
+      </main>
+      {/* Composer Footer */}
+      <footer className="sticky bottom-0 bg-slate-900 border-t border-slate-800 p-3">
+        {replyTo && (
+          <div className="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 mb-2 text-xs">
+            <div className="truncate">
+              <span className="text-emerald-400 font-medium">Replying to {replyTo.sender_name}: </span>
+              <span className="text-slate-400">{replyTo.content || replyTo.file_name || "Media"}</span>
+            </div>
+            <button type="button" onClick={() => setReplyTo(null)} className="text-slate-400 hover:text-white ml-2">
+              ✕
+            </button>
+          </div>
+        )}
+
+        <form onSubmit={sendMessage} className="flex items-center gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            onChange={handleFileUpload}
+            className="hidden"
+          />
+          <button
+            type="button"
+            disabled={uploading || deal?.status !== "active"}
+            onClick={() => fileInputRef.current?.click()}
+            className="px-3 py-2.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 rounded-xl text-xs font-medium text-slate-200 shrink-0"
+          >
+            {uploading ? "..." : "+ File"}
+          </button>
+
+          <input
+            type="text"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            disabled={deal?.status !== "active"}
+            placeholder={deal?.status === "active" ? "Write a verified message..." : "Room locked until active"}
+            className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 disabled:opacity-50"
+          />
+
+          <button
+            type="submit"
+            disabled={!text.trim() || deal?.status !== "active"}
+            className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 rounded-xl text-sm font-medium text-white shrink-0"
+          >
+            Send
+          </button>
+        </form>
+      </footer>
+    </div>
+  );
 }
-if (errorMsg) return <div style={{ padding: 40, fontFamily: "sans-serif", color: "#b91c1c" }}>Error: {errorMsg};
-if (!deal || authLoading) return <div style={{ padding: 40, fontFamily: "sans-serif" }}>Checking Room Security...;
-const allowedList = (deal.allowed_emails || []).map((x) => String(x).toLowerCase().trim());
-const isAuthorized = Boolean(userEmail && (allowedList.includes(userEmail) || isObserverTeam));
-if (!isAuthorized) {
-return (
-<div style={{ maxWidth: 440, margin: "60px auto", padding: 28, background: "#fff", border: "1px solid #cbd5e1", borderRadius: 12, fontFamily: "sans-serif" }}>
-<div style={{ fontSize: 12, fontWeight: "bold", color: "#0f172a", marginBottom: 4 }}>🔒 URJITAM DEAL SHIELD SECURITY
-<h3 style={{ margin: "0 0 8px" }}>{deal.project_name}
-Access is strictly restricted to registered email IDs logged into this device ({maskEmail(deal.customer_email)}, {maskEmail(deal.party_b_email)}, or authorized members). No password or OTP allowed.
-{userEmail && (
-<div style={{ padding: 12, marginBottom: 14, background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 8, fontSize: 13, color: "#991b1b" }}>
-Access Denied: Logged in as {userEmail}, which is not authorized for this room.
-<div style={{ marginTop: 8 }}>
-<button onClick={switchAccount} style={{ padding: "6px 10px", fontSize: 12, background: "#991b1b", color: "#fff", border: "none", borderRadius: 6, cursor: "pointer" }}>
-Use Different Email
-
-
-
-)}
-{!linkSent ? (
-
-<input
-type="email"
-required
-placeholder="Enter your registered email ID"
-value={loginEmailInput}
-onChange={(e) => setLoginEmailInput(e.target.value)}
-style={{ width: "100%", padding: 11, marginBottom: 10, boxSizing: "border-box", border: "1px solid #cbd5e1", borderRadius: 6 }}
-/>
-<button
-type="submit"
-disabled={sendingLink}
-style={{ width: "100%", padding: 12, background: "#0f172a", color: "#fff", border: "none", borderRadius: 6, fontWeight: "bold", cursor: "pointer" }}
->
-{sendingLink ? "Sending Access Link..." : "Verify via Device Mail App (1-Tap Link)"}
-
-
-) : (
-<div style={{ padding: 14, background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 8, fontSize: 13, color: "#166534" }}>
-✓ Access Link Sent! Open your Mail app on this device (logged into {loginEmailInput}) and tap the link to enter the room immediately.
-
-)}
-
-);
-}
-const partyBLink = ${window.location.origin}?room=${roomId}&role=PartyB;
-const inviteMsg = Hi ${partyBName}, join our monitored Urjitam Deal Shield Chat Room for "${deal.project_name}":\n${partyBLink};
-const mediaMessages = messages.filter((m) => m.file_url);
-const waHref = ["https:/", "whatsapp.com", "send?text=" + encodeURIComponent(inviteMsg)].join("/");
-const tgHref = ["https:/", "t.me", "share", "url?url=" + encodeURIComponent(partyBLink) + "&text=" + encodeURIComponent(inviteMsg)].join("/");
-const mailHref = "mailto:?subject=" + encodeURIComponent(deal.project_name) + "&body=" + encodeURIComponent(inviteMsg);
-return (
-<div style={{ maxWidth: 780, margin: "12px auto", background: "#fff", border: "1px solid #cbd5e1", borderRadius: 10, display: "flex", flexDirection: "column", height: "94vh", fontFamily: "sans-serif" }}>
-<div style={{ padding: 12, borderBottom: "1px solid #ddd", display: "flex", justifyContent: "space-between", alignItems: "center", background: "#f8fafc", flexWrap: "wrap", gap: 8 }}>
-
-{deal.project_name}{" "}
-<span style={{ fontSize: 11, padding: "2px 8px", borderRadius: 12, background: deal.status === "active" ? "#dcfce7" : "#fee2e2", color: deal.status === "active" ? "#166534" : "#991b1b" }}>
-{deal.status.toUpperCase()}
-
-<div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>
-{getSenderLabel()} ({getSenderRole()}) • {userEmail}
-
-
-<div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-{isObserverTeam && (
-<a href="/observer" style={{ padding: "6px 10px", fontSize: 12, background: "#0f172a", color: "#fff", borderRadius: 6, textDecoration: "none", fontWeight: "bold" }}>
-All Rooms
-
-)}
-<button onClick={() => setShowMembers(!showMembers)} style={{ padding: "6px 10px", fontSize: 12, background: "#e2e8f0", border: "none", borderRadius: 6, cursor: "pointer", fontWeight: "bold" }}>
-👥 Members ({allowedList.length})
-
-<button onClick={() => setShowMediaGallery(!showMediaGallery)} style={{ padding: "6px 10px", fontSize: 12, background: "#e2e8f0", border: "none", borderRadius: 6, cursor: "pointer", fontWeight: "bold" }}>
-🖼️ Media ({mediaMessages.length})
-
-<button onClick={downloadChatBackup} style={{ padding: "6px 10px", fontSize: 12, background: "#0284c7", color: "#fff", border: "none", borderRadius: 6, cursor: "pointer", fontWeight: "bold" }}>
-💾 Backup
-
-{deal.status === "active" && (
-<button onClick={closeDeal} style={{ padding: "6px 10px", fontSize: 12, background: "#dc2626", color: "#fff", border: "none", borderRadius: 6, cursor: "pointer" }}>
-Close Deal
-
-)}
-
-{deal.status === "active" && userEmail === String(deal.customer_email || "").toLowerCase().trim() && (
-<div style={{ padding: "10px 14px", background: "#eff6ff", borderBottom: "1px solid #bfdbfe", display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", justifyContent: "space-between" }}>
-<span style={{ fontSize: 12, color: "#1e3a8a" }}>
-Instructions: Copy link and share with {partyBName} to access your Deal Shield Chat.
-
-<div style={{ display: "flex", gap: 6 }}>
-<button onClick={() => { navigator.clipboard.writeText(partyBLink); setCopied(true); setTimeout(() => setCopied(false), 3000); }}
-style={{ padding: "6px 12px", fontSize: 12, fontWeight: "bold", background: "#0f172a", color: "#fff", border: "none", borderRadius: 6, cursor: "pointer" }}>
-{copied ? "✓ Copied" : "📋 Copy Link"}
-
-<button onClick={async () => {
-if (navigator.share) { try { await navigator.share({ title: deal.project_name, text: inviteMsg, url: partyBLink }); return; } catch {} }
-setShareMenuOpen(!shareMenuOpen);
-}} style={{ padding: "6px 12px", fontSize: 12, fontWeight: "bold", background: "#16a34a", color: "#fff", border: "none", borderRadius: 6, cursor: "pointer" }}>
-📤 Share Room Link
-
-
-{shareMenuOpen && (
-<div style={{ width: "100%", display: "flex", gap: 8, marginTop: 4 }}>
-<a href={waHref} target="_blank" rel="noreferrer" style={{ padding: "5px 10px", fontSize: 12, background: "#25D366", color: "#fff", borderRadius: 5, textDecoration: "none" }}>WhatsApp
-<a href={tgHref} target="_blank" rel="noreferrer" style={{ padding: "5px 10px", fontSize: 12, background: "#0088cc", color: "#fff", borderRadius: 5, textDecoration: "none" }}>Telegram
-<a href={mailHref} style={{ padding: "5px 10px", fontSize: 12, background: "#334155", color: "#fff", borderRadius: 5, textDecoration: "none" }}>Email
-
-)}
-
-)}
-{showMembers && (
-<div style={{ padding: 12, background: "#f1f5f9", borderBottom: "1px solid #cbd5e1", fontSize: 13 }}>
-<div style={{ fontWeight: "bold", marginBottom: 6 }}>Authorized Group Members ({allowedList.length} + Urjitam Observer):
-<div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
-{allowedList.map((em) => (
-<span key={em} style={{ padding: "3px 8px", background: "#fff", border: "1px solid #cbd5e1", borderRadius: 12, fontSize: 12 }}>{em}
-))}
-
-{deal.status === "active" && (
-<form onSubmit={grantMemberAccess} style={{ display: "flex", gap: 6 }}>
-<input
-type="email"
-placeholder="Grant access to new email ID..."
-value={newMemberEmail}
-onChange={(e) => setNewMemberEmail(e.target.value)}
-style={{ flex: 1, padding: "7px 10px", border: "1px solid #cbd5e1", borderRadius: 6, fontSize: 12 }}
-/>
-<button type="submit" style={{ padding: "7px 12px", background: "#0f172a", color: "#fff", border: "none", borderRadius: 6, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-+ Grant Access
-
-
-)}
-
-)}
-{showMediaGallery && (
-<div style={{ padding: 12, background: "#f8fafc", borderBottom: "1px solid #cbd5e1", maxHeight: 190, overflowY: "auto" }}>
-<div style={{ fontWeight: "bold", fontSize: 13, marginBottom: 8 }}>Shared Media & Documents ({mediaMessages.length})
-{mediaMessages.length === 0 ? (
-<div style={{ fontSize: 12, color: "#64748b" }}>No media shared yet.
-) : (
-<div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-{mediaMessages.map((m) => (
-<a key={m.id} href={signedUrls[m.id] || "#"} target="_blank" rel="noreferrer"
-style={{ padding: "6px 10px", background: "#fff", border: "1px solid #cbd5e1", borderRadius: 6, fontSize: 12, textDecoration: "none", color: "#0f172a" }}>
-📎 {m.file_name} ({m.sender_name})
-
-))}
-
-)}
-
-)}
-<div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
-{messages.map((m) => {
-const isMine = m.sender_email === userEmail;
-const fileUrl = signedUrls[m.id];
-return (
-<div key={m.id} style={{ marginBottom: 12, textAlign: isMine ? "right" : "left" }}>
-<div style={{ fontSize: 11, color: "#64748b", marginBottom: 2 }}>
-{m.sender_name} • {m.sender_role} •{" "}
-<button onClick={() => setReplyTo(m)} style={{ background: "none", border: "none", color: "#0284c7", cursor: "pointer", fontSize: 11, padding: 0 }}>
-Reply
-
-
-<div style={{ display: "inline-block", padding: "8px 12px", borderRadius: 8, background: isMine ? "#0070f3" : "#f1f5f9", color: isMine ? "#fff" : "#0f172a", maxWidth: "78%", textAlign: "left" }}>
-{m.reply_preview && (
-<div style={{ fontSize: 11, padding: "4px 8px", marginBottom: 6, borderLeft: "3px solid #94a3b8", background: "rgba(0,0,0,0.08)", borderRadius: 4 }}>
-{m.reply_sender}: {m.reply_preview}
-
-)}
-{m.file_url && fileUrl && m.file_type?.startsWith("image/") && (
-<img src={fileUrl} alt={m.file_name} style={{ maxWidth: "100%", maxHeight: 220, borderRadius: 6, display: "block", marginBottom: 4 }} />
-)}
-{m.file_url && fileUrl && m.file_type?.startsWith("video/") && (
-)}
-{m.file_url && fileUrl && !m.file_type?.startsWith("image/") && !m.file_type?.startsWith("video/") && (
-<a href={fileUrl} target="_blank" rel="noreferrer" style={{ color: isMine ? "#fff" : "#0284c7", fontWeight: "bold", textDecoration: "underline", display: "block" }}>
-📄 {m.file_name}
-
-)}
-{!m.file_url && {m.content}}
-
-
-);
-})}
-
-{replyTo && (
-<div style={{ padding: "6px 12px", background: "#f1f5f9", borderTop: "1px solid #cbd5e1", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12 }}>
-Replying to {replyTo.sender_name}: "{(replyTo.content || replyTo.file_name || "").slice(0, 60)}"
-<button onClick={() => setReplyTo(null)} style={{ background: "none", border: "none", fontWeight: "bold", cursor: "pointer" }}>✕
-
-)}
-{deal.status === "active" ? (
-<form onSubmit={sendMessage} style={{ display: "flex", borderTop: "1px solid #ddd", padding: 10, gap: 6, alignItems: "center" }}>
-<input ref={fileInputRef} type="file" accept="image/,video/,.pdf,.doc,.docx" onChange={handleFileUpload} style={{ display: "none" }} />
-<button type="button" disabled={uploading} onClick={() => fileInputRef.current?.click()}
-style={{ padding: "10px 12px", background: "#f1f5f9", border: "1px solid #cbd5e1", borderRadius: 6, cursor: "pointer", fontWeight: "bold" }}>
-{uploading ? "⏳" : "📎"}
-
-<input value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a message..."
-style={{ flex: 1, padding: 10, border: "1px solid #cbd5e1", borderRadius: 6 }} />
-<button type="submit" style={{ padding: "10px 18px", background: "#0070f3", color: "#fff", border: "none", borderRadius: 6, fontWeight: "bold", cursor: "pointer" }}>
-Send
-
-
-) : (
-<div style={{ padding: 14, textAlign: "center", background: "#fff3cd", color: "#856404", fontWeight: "bold", fontSize: 13 }}>
-This chat is {deal.status}. Click "💾 Backup" above to download the permanent transcript.
-
-)}
-
-);
