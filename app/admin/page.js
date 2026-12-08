@@ -1,0 +1,373 @@
+"use client";
+import { useEffect, useState } from "react";
+import { createClient } from "@supabase/supabase-js";
+
+const SUPABASE_URL = "https://" + "ffqihfqovtvkhplihurh" + ".supabase.co";
+const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZmcWloZnFvdnR2a2hwbGlodXJoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2MjQ0NzcsImV4cCI6MjExMjIwMDQ3N30.O6As4Z60FWyH3MJPVxMY12jLs47CmoVqsYbuARsMK_o";
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const DEFAULT_OBSERVERS = ["info@urjitamgroup.com", "tohexaoctane@gmail.com"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function formatDateTime(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "—";
+  const day = d.getDate() < 10 ? "0" + d.getDate() : String(d.getDate());
+  let hrs = d.getHours();
+  const mins = d.getMinutes() < 10 ? "0" + d.getMinutes() : String(d.getMinutes());
+  const ampm = hrs >= 12 ? "PM" : "AM";
+  hrs = hrs % 12 || 12;
+  return `${day} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${hrs}:${mins} ${ampm}`;
+}
+
+function getInactivityInfo(lastIso) {
+  if (!lastIso) return { label: "No activity yet", hours: 9999, isStale: true };
+  const diffMs = Date.now() - new Date(lastIso).getTime();
+  const mins = Math.max(1, Math.floor(diffMs / 60000));
+  const hours = Math.floor(mins / 60);
+  const days = Math.floor(hours / 24);
+
+  if (mins < 60) return { label: `Active ${mins}m ago`, hours: 0, isStale: false };
+  if (hours < 24) return { label: `Inactive ${hours}h ago`, hours, isStale: false };
+  return { label: `Inactive ${days}d ${hours % 24}h`, hours, isStale: hours >= 48 };
+}
+
+export default function AdminCommandCenter() {
+  const [userEmail, setUserEmail] = useState("");
+  const [authLoading, setAuthLoading] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [loginInput, setLoginInput] = useState("");
+  const [linkSent, setLinkSent] = useState(false);
+  const [sending, setSending] = useState(false);
+
+  const [deals, setDeals] = useState([]);
+  const [messagesByDeal, setMessagesByDeal] = useState({});
+  const [filterTab, setFilterTab] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [copiedId, setCopiedId] = useState("");
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get("code");
+    if (code) {
+      supabase.auth.exchangeCodeForSession(code).finally(() => {
+        window.history.replaceState({}, "", `${window.location.origin}/admin`);
+      });
+    }
+
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setUserEmail(session?.user?.email?.toLowerCase().trim() || "");
+      setAuthLoading(false);
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_e, session) => {
+      setUserEmail(session?.user?.email?.toLowerCase().trim() || "");
+      setAuthLoading(false);
+    });
+
+    return () => listener?.subscription?.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!userEmail) {
+      setIsAdmin(false);
+      return;
+    }
+    if (DEFAULT_OBSERVERS.includes(userEmail)) {
+      setIsAdmin(true);
+      return;
+    }
+    supabase.from("observer_team").select("email").eq("email", userEmail).maybeSingle()
+      .then(({ data }) => setIsAdmin(Boolean(data)));
+  }, [userEmail]);
+
+  const loadAllRooms = async () => {
+    const { data: dealsData } = await supabase
+      .from("deals")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    const { data: msgsData } = await supabase
+      .from("messages")
+      .select("id, deal_id, sender_name, sender_role, sender_email, content, file_name, created_at")
+      .order("created_at", { ascending: false })
+      .limit(1000);
+
+    const grouped = {};
+    (msgsData || []).forEach((m) => {
+      if (!grouped[m.deal_id]) grouped[m.deal_id] = [];
+      grouped[m.deal_id].push(m);
+    });
+
+    setDeals(dealsData || []);
+    setMessagesByDeal(grouped);
+  };
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    loadAllRooms();
+
+    const channel = supabase.channel("admin-global-monitor")
+      .on("postgres_changes", { event: "*", schema: "public", table: "deals" }, () => loadAllRooms())
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, () => loadAllRooms())
+      .subscribe();
+
+    return () => supabase.removeChannel(channel);
+  }, [isAdmin]);
+
+  const sendAdminLogin = async (e) => {
+    e.preventDefault();
+    const target = loginInput.trim().toLowerCase();
+    if (!target) return;
+    setSending(true);
+    const { error } = await supabase.auth.signInWithOtp({
+      email: target,
+      options: { emailRedirectTo: `${window.location.origin}/admin` }
+    });
+    setSending(false);
+    if (error) alert(error.message);
+    else setLinkSent(true);
+  };
+
+  const copyLink = (roomId) => {
+    const url = `${window.location.origin}/?room=${roomId}`;
+    navigator.clipboard.writeText(url);
+    setCopiedId(roomId);
+    setTimeout(() => setCopiedId(""), 2000);
+  };
+
+  const enrichedDeals = deals.map((deal) => {
+    const roomMsgs = messagesByDeal[deal.id] || [];
+    const latestMsg = roomMsgs[0] || null;
+    const lastActivityIso = latestMsg?.created_at || deal.last_active_at || deal.created_at;
+    const inactivity = getInactivityInfo(lastActivityIso);
+
+    let needsAdminAttention = false;
+    let attentionReason = "";
+    let attentionSender = "";
+
+    for (const m of roomMsgs) {
+      if (m.sender_role === "Admin") break;
+      const txt = String(m.content || "");
+      if (txt.includes("[SUPPORT REQUEST]") || /@urjitam_admin|@admin/i.test(txt)) {
+        needsAdminAttention = true;
+        attentionReason = txt.includes("[SUPPORT REQUEST]") ? "🚨 Support Request" : "🔔 Mentioned @Admin";
+        attentionSender = m.sender_name || m.sender_email || "Participant";
+        break;
+      }
+    }
+
+    return {
+      ...deal,
+      latestMsg,
+      lastActivityIso,
+      inactivity,
+      needsAdminAttention,
+      attentionReason,
+      attentionSender,
+      totalMessages: roomMsgs.length
+    };
+  }).sort((a, b) => {
+    if (a.needsAdminAttention !== b.needsAdminAttention) {
+      return a.needsAdminAttention ? -1 : 1;
+    }
+    return new Date(b.lastActivityIso).getTime() - new Date(a.lastActivityIso).getTime();
+  });
+
+  const priorityCount = enrichedDeals.filter((d) => d.needsAdminAttention).length;
+
+  const visibleDeals = enrichedDeals.filter((d) => {
+    if (filterTab === "priority" && !d.needsAdminAttention) return false;
+    if (filterTab === "active" && d.status !== "active") return false;
+    if (filterTab === "inactive" && !d.inactivity.isStale) return false;
+
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      const hay = `${d.id} ${d.title || ""} ${d.customer_name || ""} ${d.customer_email || ""} ${d.party_b_name || ""} ${d.party_b_email || ""}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  const ADMIN_STYLES = `
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #060e21; color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .adm-wrap { max-width: 1120px; margin: 0 auto; padding: 24px 16px 60px; }
+    .adm-topbar { background: linear-gradient(135deg, #0b2254 0%, #1d4ed8 70%, #0284c7 100%); border-radius: 18px; padding: 22px 26px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; box-shadow: 0 18px 45px rgba(2, 8, 23, 0.7); margin-bottom: 20px; }
+    .adm-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+    .adm-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+    .adm-tab { background: #0d1d3d; border: 1px solid #234275; color: #cbd5e1; padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .adm-tab.active { background: #2563eb; border-color: #60a5fa; color: #ffffff; }
+    .adm-search { background: #0a162e; border: 1px solid #234275; color: #f8fafc; padding: 9px 14px; border-radius: 10px; font-size: 13px; min-width: 260px; outline: none; }
+    .adm-search:focus { border-color: #38bdf8; }
+    .adm-list { display: flex; flex-direction: column; gap: 12px; }
+    .adm-row { background: #0b1833; border: 1px solid #1e3a6e; border-radius: 16px; padding: 16px 20px; display: grid; grid-template-columns: 1.5fr 1.6fr 1fr; gap: 16px; align-items: center; transition: border-color 0.2s; }
+    .adm-row:hover { border-color: #38bdf8; }
+    .adm-row.priority { background: linear-gradient(90deg, rgba(220, 38, 38, 0.18) 0%, #0e1f42 45%); border: 1.5px solid #f87171; box-shadow: 0 0 24px rgba(239, 68, 68, 0.22); }
+    @media (max-width: 820px) { .adm-row { grid-template-columns: 1fr; } }
+    .adm-pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
+    .adm-btn { background: #163163; border: 1px solid #2d5599; color: #e0f2fe; padding: 7px 12px; border-radius: 9px; font-size: 12px; font-weight: 600; text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+    .adm-btn:hover { background: #2563eb; border-color: #60a5fa; color: #fff; }
+    .adm-btn-primary { background: #2563eb; border-color: #60a5fa; color: #fff; }
+  `;
+
+  if (authLoading) {
+    return (
+      <div style={{ minHeight: "100vh", background: "#060e21", color: "#93c5fd", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        Loading Admin Console...
+      </div>
+    );
+  }
+
+  if (!userEmail) {
+    return (
+      <>
+        <style>{ADMIN_STYLES}</style>
+        <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+          <div style={{ width: "100%", maxWidth: 400, background: "#0b1833", border: "1px solid #234275", borderRadius: 18, padding: 28 }}>
+            <h2 style={{ fontSize: 19, marginBottom: 8 }}>🛡️ Urjitam Admin Command Center</h2>
+            <p style={{ fontSize: 13, color: "#93c5fd", marginBottom: 18 }}>Sign in with an authorized Urjitam Admin email.</p>
+            {linkSent ? (
+              <p style={{ fontSize: 13, color: "#6ee7b7" }}>✓ Verification link sent to <strong>{loginInput}</strong>. Click it to open the Admin Console.</p>
+            ) : (
+              <form onSubmit={sendAdminLogin} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                <input type="email" required value={loginInput} onChange={(e) => setLoginInput(e.target.value)} placeholder="Admin email address..." className="adm-search" style={{ width: "100%" }} />
+                <button disabled={sending} type="submit" className="adm-btn adm-btn-primary" style={{ justifyContent: "center", padding: 11 }}>
+                  {sending ? "Sending Link..." : "Send Admin Login Link"}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  if (!isAdmin) {
+    return (
+      <div style={{ minHeight: "100vh", background: "#060e21", color: "#f87171", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12 }}>
+        <h3>Access Restricted</h3>
+        <p style={{ color: "#94a3b8", fontSize: 13 }}>{userEmail} is not listed as a Deal Shield Admin.</p>
+        <button onClick={() => supabase.auth.signOut()} style={{ padding: "8px 14px", borderRadius: 8, cursor: "pointer" }}>Sign Out</button>
+      </div>
+    );
+  }
+  return (
+    <>
+      <style>{ADMIN_STYLES}</style>
+      <div className="adm-wrap">
+        <div className="adm-topbar">
+          <div>
+            <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "#bae6fd" }}>
+              🛡️ Urjitam Deal Shield • Master Command Center
+            </span>
+            <h1 style={{ fontSize: 22, fontWeight: 800, marginTop: 4 }}>All Deal Rooms &amp; Priority Support Queue</h1>
+            <p style={{ fontSize: 12, color: "#dbeafe", marginTop: 4 }}>
+              Logged in as <strong>{userEmail}</strong> • Total Rooms: <strong>{deals.length}</strong> • Priority Alerts: <strong>{priorityCount}</strong>
+            </p>
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button onClick={loadAllRooms} className="adm-btn">↻ Refresh</button>
+            <button onClick={() => supabase.auth.signOut()} className="adm-btn">Sign Out</button>
+          </div>
+        </div>
+
+        <div className="adm-controls">
+          <div className="adm-tabs">
+            <button onClick={() => setFilterTab("all")} className={`adm-tab ${filterTab === "all" ? "active" : ""}`}>
+              All Rooms ({deals.length})
+            </button>
+            <button onClick={() => setFilterTab("priority")} className={`adm-tab ${filterTab === "priority" ? "active" : ""}`} style={priorityCount > 0 ? { borderColor: "#f87171", color: "#fca5a5" } : {}}>
+              🚨 Priority / @Mentions ({priorityCount})
+            </button>
+            <button onClick={() => setFilterTab("active")} className={`adm-tab ${filterTab === "active" ? "active" : ""}`}>
+              Active Deals
+            </button>
+            <button onClick={() => setFilterTab("inactive")} className={`adm-tab ${filterTab === "inactive" ? "active" : ""}`}>
+              Inactive 48h+
+            </button>
+          </div>
+
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search Room ID, title, or email..."
+            className="adm-search"
+          />
+        </div>
+
+        <div className="adm-list">
+          {visibleDeals.length === 0 && (
+            <div style={{ textAlign: "center", padding: 40, color: "#94a3b8", background: "#0b1833", borderRadius: 16 }}>
+              No rooms match this filter.
+            </div>
+          )}
+
+          {visibleDeals.map((room) => {
+            const roomUrl = `/?room=${room.id}`;
+            const previewText = room.latestMsg
+              ? `${room.latestMsg.sender_name}: ${room.latestMsg.content || (room.latestMsg.file_name ? `📎 ${room.latestMsg.file_name}` : "Attachment")}`
+              : "No messages sent yet.";
+
+            return (
+              <div key={room.id} className={`adm-row ${room.needsAdminAttention ? "priority" : ""}`}>
+                <div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
+                    <span style={{ fontSize: 15, fontWeight: room.needsAdminAttention ? 800 : 700, color: "#ffffff" }}>
+                      {room.title || "Untitled Deal Room"}
+                    </span>
+                    <span
+                      className="adm-pill"
+                      style={{
+                        background: room.status === "active" ? "rgba(16,185,129,0.2)" : "rgba(245,158,11,0.2)",
+                        color: room.status === "active" ? "#6ee7b7" : "#fcd34d"
+                      }}
+                    >
+                      {String(room.status || "pending").toUpperCase()}
+                    </span>
+                    {room.needsAdminAttention && (
+                      <span className="adm-pill" style={{ background: "#dc2626", color: "#ffffff" }}>
+                        {room.attentionReason} by {room.attentionSender}
+                      </span>
+                    )}
+                  </div>
+
+                  <div style={{ fontSize: 11, color: "#93c5fd", marginBottom: 4 }}>
+                    <strong>Room ID:</strong> <code style={{ background: "#060e21", padding: "2px 6px", borderRadius: 4 }}>{room.id}</code>
+                  </div>
+
+                  <div style={{ fontSize: 11, color: "#94a3b8" }}>
+                    <strong>Created:</strong> {formatDateTime(room.created_at)} • <strong>Parties:</strong> {room.customer_name || "Party A"} &amp; {room.party_b_name || "Party B"}
+                  </div>
+                </div>
+
+                <div style={{ background: "#071126", border: "1px solid #1e3a6e", borderRadius: 12, padding: "10px 14px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, marginBottom: 4 }}>
+                    <span style={{ color: room.inactivity.isStale ? "#fca5a5" : "#38bdf8", fontWeight: 700 }}>
+                      ⏱ {room.inactivity.label}
+                    </span>
+                    <span style={{ color: "#64748b" }}>
+                      {room.latestMsg ? formatDateTime(room.latestMsg.created_at) : ""}
+                    </span>
+                  </div>
+                  <p style={{ fontSize: 13, color: room.needsAdminAttention ? "#ffffff" : "#cbd5e1", fontWeight: room.needsAdminAttention ? 700 : 400, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {previewText}
+                  </p>
+                </div>
+
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
+                  <button type="button" onClick={() => copyLink(room.id)} className="adm-btn">
+                    {copiedId === room.id ? "✓ Link Copied" : "🔗 Copy Link"}
+                  </button>
+                  <a href={roomUrl} target="_blank" rel="noreferrer" className="adm-btn adm-btn-primary">
+                    Open Room →
+                  </a>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </>
+  );
+}
