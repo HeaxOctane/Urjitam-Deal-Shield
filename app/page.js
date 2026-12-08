@@ -46,11 +46,28 @@ export default function ChatRoom() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const id = params.get("room");
-    const r = params.get("role") || "Guest";
+    const urlRoom = params.get("room");
+    const savedRoom = localStorage.getItem("deal_shield_pending_room");
+    const id = urlRoom || savedRoom || "";
+
+    const r = params.get("role") || localStorage.getItem("deal_shield_pending_role") || "Guest";
     const paidRedirect = params.get("razorpay_payment_link_status") === "paid";
+
+    if (id) {
+      localStorage.setItem("deal_shield_pending_room", id);
+      localStorage.setItem("deal_shield_pending_role", r);
+    }
+
     setRoomId(id);
     setRole(r);
+
+    const code = params.get("code");
+    if (code) {
+      supabase.auth.exchangeCodeForSession(code).finally(() => {
+        const cleanUrl = `${window.location.origin}${window.location.pathname}${id ? `?room=${id}&role=${r}` : ""}`;
+        window.history.replaceState({}, "", cleanUrl);
+      });
+    }
 
     supabase.auth.getSession().then(({ data: { session } }) => {
       setUserEmail(session?.user?.email?.toLowerCase().trim() || "");
@@ -62,7 +79,10 @@ export default function ChatRoom() {
       setAuthLoading(false);
     });
 
-    if (!id) return () => authListener?.subscription?.unsubscribe();
+    if (!id) {
+      setAuthLoading(false);
+      return () => authListener?.subscription?.unsubscribe();
+    }
 
     supabase.from("deals").select("*").eq("id", id).single().then(async ({ data, error }) => {
       if (error || !data) {
@@ -115,6 +135,7 @@ export default function ChatRoom() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
+
   const sendDeviceAccessLink = async (e) => {
     e.preventDefault();
     const target = loginEmailInput.trim().toLowerCase();
@@ -130,10 +151,16 @@ export default function ChatRoom() {
       }
     }
 
+    if (roomId) {
+      localStorage.setItem("deal_shield_pending_room", roomId);
+      localStorage.setItem("deal_shield_pending_role", role);
+    }
+
     setSendingLink(true);
+    const redirectUrl = `${window.location.origin}${window.location.pathname}${roomId ? `?room=${roomId}&role=${role}` : ""}`;
     const { error } = await supabase.auth.signInWithOtp({
       email: target,
-      options: { emailRedirectTo: window.location.href }
+      options: { emailRedirectTo: redirectUrl }
     });
     setSendingLink(false);
     if (error) alert(error.message);
@@ -238,6 +265,7 @@ export default function ChatRoom() {
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
+
   const allowedEmails = (deal?.allowed_emails || []).map((x) => String(x).toLowerCase().trim());
   const hasRoomAccess =
     Boolean(userEmail) &&
@@ -337,9 +365,9 @@ export default function ChatRoom() {
       </div>
     );
   }
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col max-w-4xl mx-auto border-x border-slate-800/80">
-      {/* Header */}
       <header className="sticky top-0 z-20 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3 flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -400,7 +428,6 @@ export default function ChatRoom() {
         </div>
       </header>
 
-      {/* Pending Payment Banner */}
       {deal?.status !== "active" && (
         <div className="bg-amber-950/60 border-b border-amber-800/60 px-4 py-2.5 text-xs text-amber-200 flex items-center justify-between gap-2">
           <span>This room is currently locked ({deal?.status}). Messaging unlocks once activated.</span>
@@ -417,7 +444,6 @@ export default function ChatRoom() {
         </div>
       )}
 
-      {/* Members Panel */}
       {showMembers && (
         <div className="bg-slate-900 border-b border-slate-800 p-4 space-y-3">
           <div className="flex items-center justify-between">
@@ -448,7 +474,6 @@ export default function ChatRoom() {
         </div>
       )}
 
-      {/* Media Gallery Panel */}
       {showMediaGallery && (
         <div className="bg-slate-900 border-b border-slate-800 p-4 space-y-3">
           <div className="flex items-center justify-between">
@@ -478,7 +503,6 @@ export default function ChatRoom() {
         </div>
       )}
 
-      {/* Messages Feed */}
       <main className="flex-1 overflow-y-auto p-4 space-y-3">
         {messages.map((m) => {
           if (m.sender_role === "System") {
@@ -553,7 +577,7 @@ export default function ChatRoom() {
         })}
         <div ref={bottomRef} />
       </main>
-      {/* Composer Footer */}
+
       <footer className="sticky bottom-0 bg-slate-900 border-t border-slate-800 p-3">
         {replyTo && (
           <div className="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 mb-2 text-xs">
