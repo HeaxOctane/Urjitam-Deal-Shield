@@ -1,3 +1,4 @@
+// ================= BLOCK 1: IMPORTS & HELPERS =================
 "use client";
 import { useEffect, useState, useRef } from "react";
 import { createClient } from "@supabase/supabase-js";
@@ -38,6 +39,7 @@ function formatFullDate(iso) {
     return iso;
   }
 }
+// ================= BLOCK 2: CSS STYLES =================
 const CHAT_STYLES = `
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: #090d16; color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
@@ -85,6 +87,7 @@ const CHAT_STYLES = `
   .ds-remove-btn { background: rgba(239,68,68,0.18); border: 1px solid rgba(239,68,68,0.4); color: #fca5a5; border-radius: 999px; width: 18px; height: 18px; font-size: 10px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
   .ds-remove-btn:hover { background: #ef4444; color: #fff; }
 `;
+// ================= BLOCK 3: STATE, COOLDOWN TIMER & REALTIME =================
 export default function ChatRoom() {
   const [deal, setDeal] = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
@@ -97,6 +100,7 @@ export default function ChatRoom() {
   const [authLoading, setAuthLoading] = useState(true);
   const [linkSent, setLinkSent] = useState(false);
   const [sendingLink, setSendingLink] = useState(false);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [isObserverTeam, setIsObserverTeam] = useState(false);
 
   const [copied, setCopied] = useState(false);
@@ -115,6 +119,20 @@ export default function ChatRoom() {
   const bottomRef = useRef(null);
   const fileInputRef = useRef(null);
   const messageRefs = useRef({});
+
+  useEffect(() => {
+    const savedUntil = Number(localStorage.getItem("deal_shield_otp_cooldown_until") || 0);
+    const remaining = Math.ceil((savedUntil - Date.now()) / 1000);
+    if (remaining > 0) setCooldownSeconds(remaining);
+
+    const timer = setInterval(() => {
+      const until = Number(localStorage.getItem("deal_shield_otp_cooldown_until") || 0);
+      const left = Math.ceil((until - Date.now()) / 1000);
+      setCooldownSeconds(left > 0 ? left : 0);
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -184,6 +202,7 @@ export default function ChatRoom() {
       supabase.removeChannel(channel);
     };
   }, []);
+// ================= BLOCK 4: ADMIN VERIFICATION & PERMISSION RULES =================
   const loadObserverTeam = async () => {
     const { data } = await supabase.from("observer_team").select("email");
     if (data) {
@@ -258,8 +277,11 @@ export default function ChatRoom() {
     if (userEmail === partyBEmail && addedBy === "Party B") return true;
     return false;
   };
+// ================= BLOCK 5: LOGIN OTP (WITH COOLDOWN) & MEMBER MANAGEMENT =================
   const sendDeviceAccessLink = async (e) => {
     e.preventDefault();
+    if (cooldownSeconds > 0) return;
+
     const target = loginEmailInput.trim().toLowerCase();
     if (!target) return;
 
@@ -285,8 +307,14 @@ export default function ChatRoom() {
       options: { emailRedirectTo: redirectUrl }
     });
     setSendingLink(false);
-    if (error) alert(error.message);
-    else setLinkSent(true);
+
+    if (error) {
+      alert(error.message);
+    } else {
+      localStorage.setItem("deal_shield_otp_cooldown_until", String(Date.now() + 60000));
+      setCooldownSeconds(60);
+      setLinkSent(true);
+    }
   };
 
   const switchAccount = async () => {
@@ -399,6 +427,7 @@ export default function ChatRoom() {
       content: `${clean} was promoted to Admin by ${userEmail}`
     });
   };
+// ================= BLOCK 6: ADMIN CONTROLS, BACKUP & CHAT HANDLERS =================
   const addTeamAdmin = async (e) => {
     e.preventDefault();
     await promoteToTeamAdmin(newTeamAdminEmail);
@@ -567,6 +596,7 @@ export default function ChatRoom() {
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
+// ================= BLOCK 7: SECURITY GATES & LOGIN SCREEN =================
   const allowedEmails = (deal?.allowed_emails || []).map((x) => String(x).toLowerCase().trim());
   const hasRoomAccess =
     Boolean(userEmail) &&
@@ -618,12 +648,16 @@ export default function ChatRoom() {
                 <p style={{ fontSize: "12px", color: "#cbd5e1", marginTop: "4px" }}>
                   Check <strong>{loginEmailInput}</strong> and click the link to enter this room.
                 </p>
+                <p style={{ fontSize: "12px", color: "#fcd34d", background: "rgba(245,158,11,0.12)", border: "1px solid rgba(245,158,11,0.3)", borderRadius: "8px", padding: "8px 10px", marginTop: "10px" }}>
+                  ⚠️ Didn&apos;t see it in Inbox? Please check your <strong>Spam</strong> or <strong>Promotions</strong> folder before requesting again.
+                </p>
                 <button
                   type="button"
+                  disabled={cooldownSeconds > 0}
                   onClick={() => setLinkSent(false)}
-                  style={{ background: "none", border: "none", color: "#34d399", fontSize: "12px", textDecoration: "underline", marginTop: "10px", cursor: "pointer" }}
+                  style={{ background: "none", border: "none", color: cooldownSeconds > 0 ? "#64748b" : "#34d399", fontSize: "12px", textDecoration: cooldownSeconds > 0 ? "none" : "underline", marginTop: "10px", cursor: cooldownSeconds > 0 ? "not-allowed" : "pointer" }}
                 >
-                  Use a different email
+                  {cooldownSeconds > 0 ? `Resend or change email in ${cooldownSeconds}s` : "Resend or use a different email"}
                 </button>
               </div>
             ) : (
@@ -636,8 +670,12 @@ export default function ChatRoom() {
                   placeholder="Enter your registered email..."
                   className="ds-input"
                 />
-                <button type="submit" disabled={sendingLink} className="ds-btn-primary">
-                  {sendingLink ? "Sending Access Link..." : "Send Secure Access Link"}
+                <button type="submit" disabled={sendingLink || cooldownSeconds > 0} className="ds-btn-primary">
+                  {sendingLink
+                    ? "Sending Access Link..."
+                    : cooldownSeconds > 0
+                    ? `Please wait ${cooldownSeconds}s before requesting again`
+                    : "Send Secure Access Link"}
                 </button>
               </form>
             )}
@@ -665,6 +703,7 @@ export default function ChatRoom() {
       </>
     );
   }
+// ================= BLOCK 8: ROOM HEADER & LOCK BANNER =================
   const roomTitle = deal?.title || `Deal Room #${roomId.slice(0, 8)}`;
 
   return (
@@ -739,6 +778,7 @@ export default function ChatRoom() {
             )}
           </div>
         )}
+// ================= BLOCK 9: ADMIN CONSOLE, MEMBERS & FILES DRAWERS =================
         {isTeamAdmin && showAdminConsole && (
           <div className="ds-drawer" style={{ borderBottomColor: "#b45309", background: "#0c1322" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
@@ -892,6 +932,7 @@ export default function ChatRoom() {
             )}
           </div>
         )}
+// ================= BLOCK 10: CHAT FEED & MESSAGE COMPOSER =================
         <main className="ds-feed">
           {messages.length === 0 && (
             <div className="ds-system">🛡️ End-to-end Deal Shield logging is active. Start the conversation below.</div>
