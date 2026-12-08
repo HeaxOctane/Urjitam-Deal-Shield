@@ -283,10 +283,9 @@ export default function AdminCommandCenter() {
     let attentionReason = "";
     let attentionSender = "";
     let ticketDetails = null;
-    let ticketStatus = "none"; // "open" | "resolved" | "none"
+    let ticketStatus = "none";
     let resolvedInfo = "";
 
-    // Find the latest support ticket or mention in this room
     for (const m of roomMsgs) {
       const txt = String(m.content || "");
       if (txt.includes("[TICKET RESOLVED]")) {
@@ -359,6 +358,7 @@ export default function AdminCommandCenter() {
 
   const nonArchivedDeals = enrichedDeals.filter((d) => d.status !== "archived");
   const activeDealsCount = nonArchivedDeals.filter((d) => d.status === "active").length;
+  const inactiveDealsCount = nonArchivedDeals.filter((d) => d.inactivity.isStale).length;
   const archivedDeals = enrichedDeals.filter((d) => d.status === "archived");
   const priorityCount = nonArchivedDeals.filter((d) => d.needsAdminAttention).length;
   const resolvedTicketsCount = enrichedDeals.filter((d) => d.ticketStatus === "resolved").length;
@@ -379,6 +379,54 @@ export default function AdminCommandCenter() {
     if (filterTab === "inactive" && !d.inactivity.isStale) return false;
     return true;
   });
+
+  const exportVisibleDealsCsv = () => {
+    const esc = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+    const headers = [
+      "Room ID",
+      "Room Link",
+      "Room Title",
+      "Room Status",
+      "Activity Status",
+      "Party A Name",
+      "Party A Email",
+      "Party B Name",
+      "Party B Email",
+      "Ticket Status",
+      "Ticket Company",
+      "Ticket Email",
+      "Ticket Phone",
+      "Ticket Query",
+      "Resolution Log",
+      "Created At"
+    ];
+
+    const rows = visibleDeals.map((r) => [
+      r.id,
+      `${window.location.origin}/?room=${r.id}`,
+      r.title || "Untitled",
+      String(r.status || "pending").toUpperCase(),
+      r.inactivity.label,
+      r.customer_name || "",
+      r.customer_email || "",
+      r.party_b_name || "",
+      r.party_b_email || "",
+      r.ticketStatus.toUpperCase(),
+      r.ticketDetails?.company || "",
+      r.ticketDetails?.email || "",
+      r.ticketDetails?.phone || "",
+      r.ticketDetails?.query || "",
+      r.resolvedInfo || "",
+      formatDateTime(r.created_at)
+    ].map(esc).join(","));
+
+    const csvContent = "\uFEFF" + [headers.map(esc).join(","), ...rows].join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `DealShield_${filterTab.toUpperCase()}_Report_${Date.now()}.csv`;
+    a.click();
+  };
 
   const ADMIN_STYLES = `
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -463,10 +511,13 @@ export default function AdminCommandCenter() {
             </span>
             <h1 style={{ fontSize: 22, fontWeight: 800, marginTop: 4 }}>All Deal Rooms &amp; Priority Support Queue</h1>
             <p style={{ fontSize: 12, color: "#dbeafe", marginTop: 4 }}>
-              Admin: <strong>{userEmail}</strong> • Active Rooms: <strong>{activeDealsCount}</strong> • Open Tickets: <strong>{priorityCount}</strong> • Resolved Tickets: <strong>{resolvedTicketsCount}</strong> • Archived: <strong>{archivedDeals.length}</strong>
+              Admin: <strong>{userEmail}</strong> • Active: <strong>{activeDealsCount}</strong> • Open Tickets: <strong>{priorityCount}</strong> • Resolved: <strong>{resolvedTicketsCount}</strong> • Inactive 48h+: <strong>{inactiveDealsCount}</strong> • Archived: <strong>{archivedDeals.length}</strong>
             </p>
           </div>
-          <div style={{ display: "flex", gap: 8 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <button onClick={exportVisibleDealsCsv} className="adm-btn adm-btn-green" title="Download current view as Excel CSV">
+              📊 Export CSV ({visibleDeals.length})
+            </button>
             <button onClick={loadAllRooms} className="adm-btn">↻ Refresh</button>
             <button onClick={() => supabase.auth.signOut()} className="adm-btn">Sign Out</button>
           </div>
@@ -486,8 +537,8 @@ export default function AdminCommandCenter() {
             <button onClick={() => setFilterTab("resolved")} className={`adm-tab ${filterTab === "resolved" ? "active" : ""}`} style={{ borderColor: "#10b981", color: filterTab === "resolved" ? "#fff" : "#a7f3d0" }}>
               ✅ Resolved Tickets ({resolvedTicketsCount})
             </button>
-            <button onClick={() => setFilterTab("inactive")} className={`adm-tab ${filterTab === "inactive" ? "active" : ""}`}>
-              Inactive 48h+
+            <button onClick={() => setFilterTab("inactive")} className={`adm-tab ${filterTab === "inactive" ? "active" : ""}`} style={inactiveDealsCount > 0 ? { borderColor: "#fbbf24", color: filterTab === "inactive" ? "#fff" : "#fde68a" } : {}}>
+              ⏱ Inactive 48h+ ({inactiveDealsCount})
             </button>
             <button onClick={() => setFilterTab("archived")} className={`adm-tab ${filterTab === "archived" ? "active" : ""}`} style={{ borderColor: "#38bdf8", color: "#bae6fd" }}>
               🗄️ Archived Vault ({archivedDeals.length})
@@ -516,7 +567,7 @@ export default function AdminCommandCenter() {
               No rooms match your search or filter.
             </div>
           )}
-                   {visibleDeals.map((room) => {
+          {visibleDeals.map((room) => {
             const roomUrl = `/?room=${room.id}`;
             const isBusy = busyRoomId === room.id;
             const previewText = room.latestMsg
