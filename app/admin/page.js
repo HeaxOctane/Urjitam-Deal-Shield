@@ -279,7 +279,7 @@ export default function AdminCommandCenter() {
 
       const backupPath = `backups/DealShield_${room.id}_DELETED_${Date.now()}.html`;
       const { error: uploadErr } = await supabase.storage
-        .from("Deal Files")
+        .from("deal files")
         .upload(backupPath, blob, { contentType: "text/html", upsert: true });
 
       if (uploadErr) {
