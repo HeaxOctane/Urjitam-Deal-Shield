@@ -149,6 +149,24 @@ export default function AdminCommandCenter() {
     setTimeout(() => setCopiedId(""), 2000);
   };
 
+  const markTicketResolved = async (room) => {
+    if (!window.confirm(`Mark support ticket for "${room.title || room.id}" as RESOLVED?`)) return;
+    setBusyRoomId(room.id);
+    const { error } = await supabase.from("messages").insert({
+      deal_id: room.id,
+      sender_role: "Admin",
+      sender_name: "Urjitam Admin",
+      sender_email: userEmail,
+      content: `[TICKET RESOLVED] Support query marked as resolved by ${userEmail} on ${formatDateTime(new Date().toISOString())}.`
+    });
+    if (error) {
+      alert("Error marking ticket resolved: " + error.message);
+    } else {
+      await loadAllRooms();
+    }
+    setBusyRoomId("");
+  };
+
   const buildTranscriptHtml = (room, label = "BACKUP") => {
     const msgs = [...(messagesByDeal[room.id] || [])].reverse();
     const rowsHtml = msgs.map((m) => `
@@ -264,17 +282,47 @@ export default function AdminCommandCenter() {
     let needsAdminAttention = false;
     let attentionReason = "";
     let attentionSender = "";
+    let ticketDetails = null;
+    let ticketStatus = "none"; // "open" | "resolved" | "none"
+    let resolvedInfo = "";
 
-    if (deal.status !== "archived") {
-      for (const m of roomMsgs) {
-        if (m.sender_role === "Admin") break;
-        const txt = String(m.content || "");
-        if (txt.includes("[SUPPORT REQUEST]") || /@urjitam_admin|@admin/i.test(txt)) {
-          needsAdminAttention = true;
-          attentionReason = txt.includes("[SUPPORT REQUEST]") ? "🚨 Support Request" : "🔔 Mentioned @Admin";
-          attentionSender = m.sender_name || m.sender_email || "Participant";
-          break;
+    // Find the latest support ticket or mention in this room
+    for (const m of roomMsgs) {
+      const txt = String(m.content || "");
+      if (txt.includes("[TICKET RESOLVED]")) {
+        if (ticketStatus === "none") {
+          ticketStatus = "resolved";
+          resolvedInfo = txt.replace("[TICKET RESOLVED]", "").trim();
         }
+        continue;
+      }
+
+      if (txt.includes("[SUPPORT TICKET]") || txt.includes("[SUPPORT REQUEST]") || /@urjitam_admin|@admin/i.test(txt)) {
+        if (txt.includes("[SUPPORT TICKET]") && !ticketDetails) {
+          const companyMatch = txt.match(/Company:\s*(.+)/);
+          const emailMatch = txt.match(/Email:\s*(.+)/);
+          const phoneMatch = txt.match(/Phone:\s*(.+)/);
+          const queryMatch = txt.match(/Query:\s*([\s\S]+)/);
+          ticketDetails = {
+            company: companyMatch?.[1]?.trim() || "Not Specified",
+            email: emailMatch?.[1]?.trim() || m.sender_email || "",
+            phone: phoneMatch?.[1]?.trim() || "",
+            query: queryMatch?.[1]?.trim() || txt,
+            submittedAt: formatDateTime(m.created_at)
+          };
+        }
+
+        if (ticketStatus === "none" && deal.status !== "archived") {
+          ticketStatus = "open";
+          needsAdminAttention = true;
+          attentionReason = txt.includes("[SUPPORT TICKET]")
+            ? "🎫 Support Ticket"
+            : txt.includes("[SUPPORT REQUEST]")
+            ? "🚨 Support Request"
+            : "🔔 Mentioned @Admin";
+          attentionSender = m.sender_name || m.sender_email || "Participant";
+        }
+        break;
       }
     }
 
@@ -296,6 +344,9 @@ export default function AdminCommandCenter() {
       needsAdminAttention,
       attentionReason,
       attentionSender,
+      ticketDetails,
+      ticketStatus,
+      resolvedInfo,
       totalMessages: roomMsgs.length,
       fullSearchIndex
     };
@@ -310,6 +361,7 @@ export default function AdminCommandCenter() {
   const activeDealsCount = nonArchivedDeals.filter((d) => d.status === "active").length;
   const archivedDeals = enrichedDeals.filter((d) => d.status === "archived");
   const priorityCount = nonArchivedDeals.filter((d) => d.needsAdminAttention).length;
+  const resolvedTicketsCount = enrichedDeals.filter((d) => d.ticketStatus === "resolved").length;
 
   const cleanedSearch = normalizeSearchQuery(searchQuery);
 
@@ -320,6 +372,7 @@ export default function AdminCommandCenter() {
     }
 
     if (filterTab === "archived") return d.status === "archived";
+    if (filterTab === "resolved") return d.ticketStatus === "resolved";
     if (d.status === "archived") return false;
     if (filterTab === "priority" && !d.needsAdminAttention) return false;
     if (filterTab === "active" && d.status !== "active") return false;
@@ -330,18 +383,18 @@ export default function AdminCommandCenter() {
   const ADMIN_STYLES = `
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { background: #060e21; color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    .adm-wrap { max-width: 1160px; margin: 0 auto; padding: 24px 16px 60px; }
+    .adm-wrap { max-width: 1180px; margin: 0 auto; padding: 24px 16px 60px; }
     .adm-topbar { background: linear-gradient(135deg, #0b2254 0%, #1d4ed8 70%, #0284c7 100%); border-radius: 18px; padding: 22px 26px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; box-shadow: 0 18px 45px rgba(2, 8, 23, 0.7); margin-bottom: 20px; }
     .adm-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
     .adm-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
-    .adm-tab { background: #0d1d3d; border: 1px solid #234275; color: #cbd5e1; padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .adm-tab { background: #0d1d3d; border: 1px solid #234275; color: #cbd5e1; padding: 8px 13px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
     .adm-tab.active { background: #2563eb; border-color: #60a5fa; color: #ffffff; }
-    .adm-search-box { position: relative; display: flex; align-items: center; flex: 1; min-width: 280px; max-width: 440px; }
+    .adm-search-box { position: relative; display: flex; align-items: center; flex: 1; min-width: 260px; max-width: 420px; }
     .adm-search { width: 100%; background: #0a162e; border: 1.5px solid #2d5599; color: #f8fafc; padding: 10px 36px 10px 14px; border-radius: 10px; font-size: 13px; outline: none; }
     .adm-search:focus { border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18); }
     .adm-clear-btn { position: absolute; right: 10px; background: none; border: none; color: #94a3b8; font-size: 15px; cursor: pointer; }
     .adm-list { display: flex; flex-direction: column; gap: 12px; }
-    .adm-row { background: #0b1833; border: 1px solid #1e3a6e; border-radius: 16px; padding: 16px 20px; display: grid; grid-template-columns: 1.45fr 1.5fr 1.25fr; gap: 16px; align-items: center; transition: border-color 0.2s; }
+    .adm-row { background: #0b1833; border: 1px solid #1e3a6e; border-radius: 16px; padding: 16px 20px; display: grid; grid-template-columns: 1.4fr 1.6fr 1.2fr; gap: 16px; align-items: center; transition: border-color 0.2s; }
     .adm-row:hover { border-color: #38bdf8; }
     .adm-row.priority { background: linear-gradient(90deg, rgba(220, 38, 38, 0.18) 0%, #0e1f42 45%); border: 1.5px solid #f87171; box-shadow: 0 0 24px rgba(239, 68, 68, 0.22); }
     @media (max-width: 900px) { .adm-row { grid-template-columns: 1fr; } }
@@ -410,7 +463,7 @@ export default function AdminCommandCenter() {
             </span>
             <h1 style={{ fontSize: 22, fontWeight: 800, marginTop: 4 }}>All Deal Rooms &amp; Priority Support Queue</h1>
             <p style={{ fontSize: 12, color: "#dbeafe", marginTop: 4 }}>
-              Admin: <strong>{userEmail}</strong> • Total Active Rooms: <strong>{activeDealsCount}</strong> • All Live Rooms: <strong>{nonArchivedDeals.length}</strong> • Priority Alerts: <strong>{priorityCount}</strong> • Archived: <strong>{archivedDeals.length}</strong>
+              Admin: <strong>{userEmail}</strong> • Active Rooms: <strong>{activeDealsCount}</strong> • Open Tickets: <strong>{priorityCount}</strong> • Resolved Tickets: <strong>{resolvedTicketsCount}</strong> • Archived: <strong>{archivedDeals.length}</strong>
             </p>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
@@ -428,7 +481,10 @@ export default function AdminCommandCenter() {
               Active Deals ({activeDealsCount})
             </button>
             <button onClick={() => setFilterTab("priority")} className={`adm-tab ${filterTab === "priority" ? "active" : ""}`} style={priorityCount > 0 ? { borderColor: "#f87171", color: "#fca5a5" } : {}}>
-              🚨 Priority ({priorityCount})
+              🚨 Open Tickets ({priorityCount})
+            </button>
+            <button onClick={() => setFilterTab("resolved")} className={`adm-tab ${filterTab === "resolved" ? "active" : ""}`} style={{ borderColor: "#10b981", color: filterTab === "resolved" ? "#fff" : "#a7f3d0" }}>
+              ✅ Resolved Tickets ({resolvedTicketsCount})
             </button>
             <button onClick={() => setFilterTab("inactive")} className={`adm-tab ${filterTab === "inactive" ? "active" : ""}`}>
               Inactive 48h+
@@ -460,7 +516,7 @@ export default function AdminCommandCenter() {
               No rooms match your search or filter.
             </div>
           )}
-          {visibleDeals.map((room) => {
+                   {visibleDeals.map((room) => {
             const roomUrl = `/?room=${room.id}`;
             const isBusy = busyRoomId === room.id;
             const previewText = room.latestMsg
@@ -483,9 +539,16 @@ export default function AdminCommandCenter() {
                     >
                       {String(room.status || "pending").toUpperCase()}
                     </span>
+
                     {room.needsAdminAttention && (
                       <span className="adm-pill" style={{ background: "#dc2626", color: "#ffffff" }}>
                         {room.attentionReason} by {room.attentionSender}
+                      </span>
+                    )}
+
+                    {room.ticketStatus === "resolved" && (
+                      <span className="adm-pill" style={{ background: "rgba(16,185,129,0.25)", color: "#6ee7b7", border: "1px solid #10b981" }}>
+                        ✅ TICKET RESOLVED
                       </span>
                     )}
                   </div>
@@ -511,6 +574,61 @@ export default function AdminCommandCenter() {
                   <p style={{ fontSize: 13, color: room.needsAdminAttention ? "#ffffff" : "#cbd5e1", fontWeight: room.needsAdminAttention ? 700 : 400, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {previewText}
                   </p>
+
+                  {room.ticketDetails && (
+                    <div style={{ marginTop: 8, paddingTop: 8, borderTop: `1px solid ${room.ticketStatus === "resolved" ? "rgba(16,185,129,0.4)" : "rgba(248,113,113,0.45)"}`, display: "flex", flexDirection: "column", gap: 6 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 11, color: room.ticketStatus === "resolved" ? "#6ee7b7" : "#fecaca" }}>
+                        <span><strong>🏢 {room.ticketDetails.company}</strong> • <strong>Room ID:</strong> <code>{room.id}</code></span>
+                        <span style={{ fontWeight: 700 }}>{room.ticketStatus === "resolved" ? "✅ RESOLVED" : "🔴 UNRESOLVED"}</span>
+                      </div>
+                      <div style={{ fontSize: 12, color: "#ffffff", background: room.ticketStatus === "resolved" ? "rgba(16,185,129,0.14)" : "rgba(220,38,38,0.22)", padding: "6px 8px", borderRadius: 6, whiteSpace: "pre-wrap" }}>
+                        {room.ticketDetails.query}
+                      </div>
+                      {room.resolvedInfo && (
+                        <div style={{ fontSize: 11, color: "#6ee7b7" }}>{room.resolvedInfo}</div>
+                      )}
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                        {room.ticketDetails.phone && (
+                          <a href={`tel:${room.ticketDetails.phone}`} className="adm-btn adm-btn-green">
+                            📞 Call {room.ticketDetails.phone}
+                          </a>
+                        )}
+                        {room.ticketDetails.email && (
+                          <a href={`mailto:${room.ticketDetails.email}?subject=Urjitam Deal Shield Support (Room ${room.id})`} className="adm-btn">
+                            ✉️ Email
+                          </a>
+                        )}
+                        <a href={roomUrl} target="_blank" rel="noreferrer" className="adm-btn adm-btn-primary">
+                          Visit Room →
+                        </a>
+                        {room.needsAdminAttention && (
+                          <button
+                            disabled={isBusy}
+                            type="button"
+                            onClick={() => markTicketResolved(room)}
+                            className="adm-btn adm-btn-green"
+                            style={{ background: "#059669", color: "#ffffff" }}
+                          >
+                            ✓ Mark Ticket Resolved
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {!room.ticketDetails && room.needsAdminAttention && (
+                    <div style={{ marginTop: 8, paddingTop: 6, borderTop: "1px solid rgba(248,113,113,0.45)", display: "flex", justifyContent: "flex-end" }}>
+                      <button
+                        disabled={isBusy}
+                        type="button"
+                        onClick={() => markTicketResolved(room)}
+                        className="adm-btn adm-btn-green"
+                        style={{ background: "#059669", color: "#ffffff" }}
+                      >
+                        ✓ Mark Alert Resolved
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6, justifyContent: "flex-end" }}>
@@ -558,7 +676,6 @@ export default function AdminCommandCenter() {
             );
           })}
         </div>
-
         {deleteModalRoom && (
           <div style={{ position: "fixed", inset: 0, background: "rgba(2, 6, 23, 0.85)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}>
             <div style={{ width: "100%", maxWidth: 440, background: "#0b1833", border: "1.5px solid #f87171", borderRadius: 18, padding: 24, boxShadow: "0 20px 50px rgba(0,0,0,0.8)" }}>
