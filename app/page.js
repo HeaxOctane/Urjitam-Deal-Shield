@@ -2,7 +2,7 @@
 import { useEffect, useState, useRef } from "react";
 import { createClient } from "@supabase/supabase-js";
 
-const SUPABASE_URL = ["https://", "ffqihfqovtvkhplihurh", ".supabase.co"].join("");
+const SUPABASE_URL = "https://" + "ffqihfqovtvkhplihurh" + ".supabase.co";
 const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZmcWloZnFvdnR2a2hwbGlodXJoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2MjQ0NzcsImV4cCI6MjExMjIwMDQ3N30.O6As4Z60FWyH3MJPVxMY12jLs47CmoVqsYbuARsMK_o";
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -34,7 +34,6 @@ export default function ChatRoom() {
   const [sendingLink, setSendingLink] = useState(false);
   const [isObserverTeam, setIsObserverTeam] = useState(false);
 
-  // Room UI features
   const [copied, setCopied] = useState(false);
   const [shareMenuOpen, setShareMenuOpen] = useState(false);
   const [showMembers, setShowMembers] = useState(false);
@@ -94,8 +93,6 @@ export default function ChatRoom() {
       supabase.removeChannel(channel);
     };
   }, []);
-
-  // Verify if logged-in email is in observer_team
   useEffect(() => {
     if (!userEmail) { setIsObserverTeam(false); return; }
     if (DEFAULT_OBSERVERS.includes(userEmail)) { setIsObserverTeam(true); return; }
@@ -103,7 +100,6 @@ export default function ChatRoom() {
       .then(({ data }) => setIsObserverTeam(Boolean(data)));
   }, [userEmail]);
 
-  // Generate private signed URLs for media files for verified members
   useEffect(() => {
     if (!userEmail || !messages.length) return;
     messages.forEach(async (m) => {
@@ -171,6 +167,7 @@ export default function ChatRoom() {
       content: `Access granted to ${emailToAdd} by ${userEmail}`
     });
   };
+
   const partyAName = cleanName(deal?.customer_name, "Party A");
   const partyBName = cleanName(deal?.party_b_name, "Party B");
 
@@ -264,7 +261,6 @@ export default function ChatRoom() {
     if (!confirm("Close this deal permanently? Chat will lock.")) return;
     await supabase.from("deals").update({ status: "closed" }).eq("id", roomId);
   };
-
   if (!roomId) return <div style={{ padding: 40, fontFamily: "sans-serif" }}>Urjitam Deal Shield — Invalid Project Link.</div>;
   if (errorMsg) return <div style={{ padding: 40, fontFamily: "sans-serif", color: "#b91c1c" }}>Error: {errorMsg}</div>;
   if (!deal || authLoading) return <div style={{ padding: 40, fontFamily: "sans-serif" }}>Checking Room Security...</div>;
@@ -272,7 +268,6 @@ export default function ChatRoom() {
   const allowedList = (deal.allowed_emails || []).map((x) => String(x).toLowerCase().trim());
   const isAuthorized = Boolean(userEmail && (allowedList.includes(userEmail) || isObserverTeam));
 
-  // STRICT SECURITY GATE
   if (!isAuthorized) {
     return (
       <div style={{ maxWidth: 440, margin: "60px auto", padding: 28, background: "#fff", border: "1px solid #cbd5e1", borderRadius: 12, fontFamily: "sans-serif" }}>
@@ -323,10 +318,12 @@ export default function ChatRoom() {
   const partyBLink = `${window.location.origin}?room=${roomId}&role=PartyB`;
   const inviteMsg = `Hi ${partyBName}, join our monitored Urjitam Deal Shield Chat Room for "${deal.project_name}":\n${partyBLink}`;
   const mediaMessages = messages.filter((m) => m.file_url);
+  const waHref = "https://" + "https://whatsapp.com" + encodeURIComponent(inviteMsg);
+  const tgHref = "https://" + "t.me/share/url?url=" + encodeURIComponent(partyBLink) + "&text=" + encodeURIComponent(inviteMsg);
+  const mailHref = "mailto:?subject=" + encodeURIComponent(deal.project_name) + "&body=" + encodeURIComponent(inviteMsg);
 
   return (
     <div style={{ maxWidth: 780, margin: "12px auto", background: "#fff", border: "1px solid #cbd5e1", borderRadius: 10, display: "flex", flexDirection: "column", height: "94vh", fontFamily: "sans-serif" }}>
-      {/* Header */}
       <div style={{ padding: 12, borderBottom: "1px solid #ddd", display: "flex", justifyContent: "space-between", alignItems: "center", background: "#f8fafc", flexWrap: "wrap", gap: 8 }}>
         <div>
           <strong>{deal.project_name}</strong>{" "}
@@ -360,61 +357,60 @@ export default function ChatRoom() {
         </div>
       </div>
 
-      {/* Share Bar for Party A */}
       {deal.status === "active" && userEmail === String(deal.customer_email || "").toLowerCase().trim() && (
-<div style={{ padding: "10px 14px", background: "#eff6ff", borderBottom: "1px solid #bfdbfe", display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", justifyContent: "space-between" }}>
-<span style={{ fontSize: 12, color: "#1e3a8a" }}>
-Instructions: Copy link and share with {partyBName} to access your Deal Shield Chat.
+        <div style={{ padding: "10px 14px", background: "#eff6ff", borderBottom: "1px solid #bfdbfe", display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", justifyContent: "space-between" }}>
+          <span style={{ fontSize: 12, color: "#1e3a8a" }}>
+            <strong>Instructions:</strong> Copy link and share with <strong>{partyBName}</strong> to access your Deal Shield Chat.
+          </span>
+          <div style={{ display: "flex", gap: 6 }}>
+            <button onClick={() => { navigator.clipboard.writeText(partyBLink); setCopied(true); setTimeout(() => setCopied(false), 3000); }}
+              style={{ padding: "6px 12px", fontSize: 12, fontWeight: "bold", background: "#0f172a", color: "#fff", border: "none", borderRadius: 6, cursor: "pointer" }}>
+              {copied ? "✓ Copied" : "📋 Copy Link"}
+            </button>
+            <button onClick={async () => {
+              if (navigator.share) { try { await navigator.share({ title: deal.project_name, text: inviteMsg, url: partyBLink }); return; } catch {} }
+              setShareMenuOpen(!shareMenuOpen);
+            }} style={{ padding: "6px 12px", fontSize: 12, fontWeight: "bold", background: "#16a34a", color: "#fff", border: "none", borderRadius: 6, cursor: "pointer" }}>
+              📤 Share Room Link
+            </button>
+          </div>
+          {shareMenuOpen && (
+            <div style={{ width: "100%", display: "flex", gap: 8, marginTop: 4 }}>
+              <a href={waHref} target="_blank" rel="noreferrer" style={{ padding: "5px 10px", fontSize: 12, background: "#25D366", color: "#fff", borderRadius: 5, textDecoration: "none" }}>WhatsApp</a>
+              <a href={tgHref} target="_blank" rel="noreferrer" style={{ padding: "5px 10px", fontSize: 12, background: "#0088cc", color: "#fff", borderRadius: 5, textDecoration: "none" }}>Telegram</a>
+              <a href={mailHref} style={{ padding: "5px 10px", fontSize: 12, background: "#334155", color: "#fff", borderRadius: 5, textDecoration: "none" }}>Email</a>
+            </div>
+          )}
+        </div>
+      )}
 
-<div style={{ display: "flex", gap: 6 }}>
-<button onClick={() => { navigator.clipboard.writeText(partyBLink); setCopied(true); setTimeout(() => setCopied(false), 3000); }}
-style={{ padding: "6px 12px", fontSize: 12, fontWeight: "bold", background: "#0f172a", color: "#fff", border: "none", borderRadius: 6, cursor: "pointer" }}>
-{copied ? "✓ Copied" : "📋 Copy Link"}
+      {showMembers && (
+        <div style={{ padding: 12, background: "#f1f5f9", borderBottom: "1px solid #cbd5e1", fontSize: 13 }}>
+          <div style={{ fontWeight: "bold", marginBottom: 6 }}>Authorized Group Members ({allowedList.length} + Urjitam Observer):</div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
+            {allowedList.map((em) => (
+              <span key={em} style={{ padding: "3px 8px", background: "#fff", border: "1px solid #cbd5e1", borderRadius: 12, fontSize: 12 }}>{em}</span>
+            ))}
+          </div>
+          {deal.status === "active" && (
+            <form onSubmit={grantMemberAccess} style={{ display: "flex", gap: 6 }}>
+              <input
+                type="email"
+                placeholder="Grant access to new email ID..."
+                value={newMemberEmail}
+                onChange={(e) => setNewMemberEmail(e.target.value)}
+                style={{ flex: 1, padding: "7px 10px", border: "1px solid #cbd5e1", borderRadius: 6, fontSize: 12 }}
+              />
+              <button type="submit" style={{ padding: "7px 12px", background: "#0f172a", color: "#fff", border: "none", borderRadius: 6, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
+                + Grant Access
+              </button>
+            </form>
+          )}
+        </div>
+      )}
 
-<button onClick={async () => {
-if (navigator.share) { try { await navigator.share({ title: deal.project_name, text: inviteMsg, url: partyBLink }); return; } catch {} }
-setShareMenuOpen(!shareMenuOpen);
-}} style={{ padding: "6px 12px", fontSize: 12, fontWeight: "bold", background: "#16a34a", color: "#fff", border: "none", borderRadius: 6, cursor: "pointer" }}>
-📤 Share Room Link
-
-
-{shareMenuOpen && (
-<div style={{ width: "100%", display: "flex", gap: 8, marginTop: 4 }}>
-<a href={"https://" + "whatsapp.com" + encodeURIComponent(inviteMsg)} target="_blank" rel="noreferrer" style={{ padding: "5px 10px", fontSize: 12, background: "#25D366", color: "#fff", borderRadius: 5, textDecoration: "none" }}>WhatsApp
-<a href={"https://" + "t.me/share/url?url=" + encodeURIComponent(partyBLink) + "&text=" + encodeURIComponent(inviteMsg)} target="_blank" rel="noreferrer" style={{ padding: "5px 10px", fontSize: 12, background: "#0088cc", color: "#fff", borderRadius: 5, textDecoration: "none" }}>Telegram
-<a href={"mailto:?subject=" + encodeURIComponent(deal.project_name) + "&body=" + encodeURIComponent(inviteMsg)} style={{ padding: "5px 10px", fontSize: 12, background: "#334155", color: "#fff", borderRadius: 5, textDecoration: "none" }}>Email
-
-)}
-
-)}
-{/* Group Members & Grant Access Drawer */}
-{showMembers && (
-<div style={{ padding: 12, background: "#f1f5f9", borderBottom: "1px solid #cbd5e1", fontSize: 13 }}>
-<div style={{ fontWeight: "bold", marginBottom: 6 }}>Authorized Group Members ({allowedList.length} + Urjitam Observer):
-<div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
-{allowedList.map((em) => (
-<span key={em} style={{ padding: "3px 8px", background: "#fff", border: "1px solid #cbd5e1", borderRadius: 12, fontSize: 12 }}>{em}
-))}
-
-{deal.status === "active" && (
-<form onSubmit={grantMemberAccess} style={{ display: "flex", gap: 6 }}>
-<input
-type="email"
-placeholder="Grant access to new email ID..."
-value={newMemberEmail}
-onChange={(e) => setNewMemberEmail(e.target.value)}
-style={{ flex: 1, padding: "7px 10px", border: "1px solid #cbd5e1", borderRadius: 6, fontSize: 12 }}
-/>
-<button type="submit" style={{ padding: "7px 12px", background: "#0f172a", color: "#fff", border: "none", borderRadius: 6, fontSize: 12, fontWeight: "bold", cursor: "pointer" }}>
-+ Grant Access
-
-
-)}
-
-)}
-{/* Shared Media Gallery Drawer */}
-{showMediaGallery && (
-<div style={{ padding: 12, background: "#f8fafc", borderBottom: "1px solid #cbd5e1", maxHeight: 190, overflowY: "auto" }}>
+      {showMediaGallery && (
+        <div style={{ padding: 12, background: "#f8fafc", borderBottom: "1px solid #cbd5e1", maxHeight: 190, overflowY: "auto" }}>
 <div style={{ fontWeight: "bold", fontSize: 13, marginBottom: 8 }}>Shared Media & Documents ({mediaMessages.length})
 {mediaMessages.length === 0 ? (
 <div style={{ fontSize: 12, color: "#64748b" }}>No media shared yet.
@@ -428,69 +424,68 @@ style={{ padding: "6px 10px", background: "#fff", border: "1px solid #cbd5e1", b
 ))}
 
 )}
-
-)}
-{/* Messages Feed */}
 <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
-{messages.map((m) => {
-const isMine = m.sender_email === userEmail;
-const fileUrl = signedUrls[m.id];
-return (
-<div key={m.id} style={{ marginBottom: 12, textAlign: isMine ? "right" : "left" }}>
-<div style={{ fontSize: 11, color: "#64748b", marginBottom: 2 }}>
-{m.sender_name} • {m.sender_role} •{" "}
-<button onClick={() => setReplyTo(m)} style={{ background: "none", border: "none", color: "#0284c7", cursor: "pointer", fontSize: 11, padding: 0 }}>
-Reply
+        {messages.map((m) => {
+          const isMine = m.sender_email === userEmail;
+          const fileUrl = signedUrls[m.id];
+          return (
+            <div key={m.id} style={{ marginBottom: 12, textAlign: isMine ? "right" : "left" }}>
+              <div style={{ fontSize: 11, color: "#64748b", marginBottom: 2 }}>
+                {m.sender_name} • {m.sender_role} •{" "}
+                <button onClick={() => setReplyTo(m)} style={{ background: "none", border: "none", color: "#0284c7", cursor: "pointer", fontSize: 11, padding: 0 }}>
+                  Reply
+                </button>
+              </div>
+              <div style={{ display: "inline-block", padding: "8px 12px", borderRadius: 8, background: isMine ? "#0070f3" : "#f1f5f9", color: isMine ? "#fff" : "#0f172a", maxWidth: "78%", textAlign: "left" }}>
+                {m.reply_preview && (
+                  <div style={{ fontSize: 11, padding: "4px 8px", marginBottom: 6, borderLeft: "3px solid #94a3b8", background: "rgba(0,0,0,0.08)", borderRadius: 4 }}>
+                    <strong>{m.reply_sender}:</strong> {m.reply_preview}
+                  </div>
+                )}
+                {m.file_url && fileUrl && m.file_type?.startsWith("image/") && (
+                  <img src={fileUrl} alt={m.file_name} style={{ maxWidth: "100%", maxHeight: 220, borderRadius: 6, display: "block", marginBottom: 4 }} />
+                )}
+                {m.file_url && fileUrl && m.file_type?.startsWith("video/") && (
+                  <video src={fileUrl} controls style={{ maxWidth: "100%", maxHeight: 220, borderRadius: 6, display: "block", marginBottom: 4 }} />
+                )}
+                {m.file_url && fileUrl && !m.file_type?.startsWith("image/") && !m.file_type?.startsWith("video/") && (
+                  <a href={fileUrl} target="_blank" rel="noreferrer" style={{ color: isMine ? "#fff" : "#0284c7", fontWeight: "bold", textDecoration: "underline", display: "block" }}>
+                    📄 {m.file_name}
+                  </a>
+                )}
+                {!m.file_url && <span>{m.content}</span>}
+              </div>
+            </div>
+          );
+        })}
+        <div ref={bottomRef} />
+      </div>
 
+      {replyTo && (
+        <div style={{ padding: "6px 12px", background: "#f1f5f9", borderTop: "1px solid #cbd5e1", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12 }}>
+          <span>Replying to <strong>{replyTo.sender_name}</strong>: &quot;{(replyTo.content || replyTo.file_name || "").slice(0, 60)}&quot;</span>
+          <button onClick={() => setReplyTo(null)} style={{ background: "none", border: "none", fontWeight: "bold", cursor: "pointer" }}>✕</button>
+        </div>
+      )}
 
-<div style={{ display: "inline-block", padding: "8px 12px", borderRadius: 8, background: isMine ? "#0070f3" : "#f1f5f9", color: isMine ? "#fff" : "#0f172a", maxWidth: "78%", textAlign: "left" }}>
-{m.reply_preview && (
-<div style={{ fontSize: 11, padding: "4px 8px", marginBottom: 6, borderLeft: "3px solid #94a3b8", background: "rgba(0,0,0,0.08)", borderRadius: 4 }}>
-{m.reply_sender}: {m.reply_preview}
-
-)}
-{m.file_url && fileUrl && m.file_type?.startsWith("image/") && (
-<img src={fileUrl} alt={m.file_name} style={{ maxWidth: "100%", maxHeight: 220, borderRadius: 6, display: "block", marginBottom: 4 }} />
-)}
-{m.file_url && fileUrl && m.file_type?.startsWith("video/") && (
-)}
-{m.file_url && fileUrl && !m.file_type?.startsWith("image/") && !m.file_type?.startsWith("video/") && (
-<a href={fileUrl} target="_blank" rel="noreferrer" style={{ color: isMine ? "#fff" : "#0284c7", fontWeight: "bold", textDecoration: "underline", display: "block" }}>
-📄 {m.file_name}
-
-)}
-{!m.file_url && {m.content}}
-
-
-);
-})}
-
-{/* Reply Preview Banner */}
-{replyTo && (
-<div style={{ padding: "6px 12px", background: "#f1f5f9", borderTop: "1px solid #cbd5e1", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12 }}>
-Replying to {replyTo.sender_name}: "{(replyTo.content || replyTo.file_name || "").slice(0, 60)}"
-<button onClick={() => setReplyTo(null)} style={{ background: "none", border: "none", fontWeight: "bold", cursor: "pointer" }}>✕
-
-)}
-{/* Message & Media Input /}
-{deal.status === "active" ? (
-<form onSubmit={sendMessage} style={{ display: "flex", borderTop: "1px solid #ddd", padding: 10, gap: 6, alignItems: "center" }}>
-<input ref={fileInputRef} type="file" accept="image/,video/*,.pdf,.doc,.docx" onChange={handleFileUpload} style={{ display: "none" }} />
-<button type="button" disabled={uploading} onClick={() => fileInputRef.current?.click()}
-style={{ padding: "10px 12px", background: "#f1f5f9", border: "1px solid #cbd5e1", borderRadius: 6, cursor: "pointer", fontWeight: "bold" }}>
-{uploading ? "⏳" : "📎"}
-
-<input value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a message..."
-style={{ flex: 1, padding: 10, border: "1px solid #cbd5e1", borderRadius: 6 }} />
-<button type="submit" style={{ padding: "10px 18px", background: "#0070f3", color: "#fff", border: "none", borderRadius: 6, fontWeight: "bold", cursor: "pointer" }}>
-Send
-
-
-) : (
-<div style={{ padding: 14, textAlign: "center", background: "#fff3cd", color: "#856404", fontWeight: "bold", fontSize: 13 }}>
-This chat is {deal.status}. Click "💾 Backup" above to download the permanent transcript.
-
-)}
-
-);
+      {deal.status === "active" ? (
+        <form onSubmit={sendMessage} style={{ display: "flex", borderTop: "1px solid #ddd", padding: 10, gap: 6, alignItems: "center" }}>
+          <input ref={fileInputRef} type="file" accept="image/*,video/*,.pdf,.doc,.docx" onChange={handleFileUpload} style={{ display: "none" }} />
+          <button type="button" disabled={uploading} onClick={() => fileInputRef.current?.click()}
+            style={{ padding: "10px 12px", background: "#f1f5f9", border: "1px solid #cbd5e1", borderRadius: 6, cursor: "pointer", fontWeight: "bold" }}>
+            {uploading ? "⏳" : "📎"}
+          </button>
+          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a message..."
+            style={{ flex: 1, padding: 10, border: "1px solid #cbd5e1", borderRadius: 6 }} />
+          <button type="submit" style={{ padding: "10px 18px", background: "#0070f3", color: "#fff", border: "none", borderRadius: 6, fontWeight: "bold", cursor: "pointer" }}>
+            Send
+          </button>
+        </form>
+      ) : (
+        <div style={{ padding: 14, textAlign: "center", background: "#fff3cd", color: "#856404", fontWeight: "bold", fontSize: 13 }}>
+          This chat is {deal.status}. Click &quot;💾 Backup&quot; above to download the permanent transcript.
+        </div>
+      )}
+    </div>
+  );
 }
