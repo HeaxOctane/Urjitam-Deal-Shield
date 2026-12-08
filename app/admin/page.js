@@ -33,6 +33,17 @@ function getInactivityInfo(lastIso) {
   return { label: `Inactive ${days}d ${hours % 24}h`, hours, isStale: hours >= 48 };
 }
 
+function normalizeSearchQuery(raw) {
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return "";
+  // Extract room ID automatically if user pastes a full URL or ?room=xyz
+  const roomMatch = trimmed.match(/[?&]room=([^&\s]+)/);
+  if (roomMatch && roomMatch[1]) {
+    return decodeURIComponent(roomMatch[1]).trim();
+  }
+  return trimmed;
+}
+
 export default function AdminCommandCenter() {
   const [userEmail, setUserEmail] = useState("");
   const [authLoading, setAuthLoading] = useState(true);
@@ -92,7 +103,7 @@ export default function AdminCommandCenter() {
       .from("messages")
       .select("id, deal_id, sender_name, sender_role, sender_email, content, file_name, file_url, created_at")
       .order("created_at", { ascending: false })
-      .limit(1500);
+      .limit(2000);
 
     const grouped = {};
     (msgsData || []).forEach((m) => {
@@ -255,6 +266,17 @@ export default function AdminCommandCenter() {
       }
     }
 
+    // Build complete searchable index across ALL deal fields, links, IDs, phones, payments, and messages
+    const dealValuesString = Object.values(deal)
+      .filter((v) => v !== null && v !== undefined && typeof v !== "object")
+      .join(" ");
+    const msgsTextString = roomMsgs
+      .map((m) => `${m.sender_name || ""} ${m.sender_email || ""} ${m.content || ""} ${m.file_name || ""}`)
+      .join(" ");
+    const originUrl = typeof window !== "undefined" ? `${window.location.origin}/?room=${deal.id}` : `/?room=${deal.id}`;
+
+    const fullSearchIndex = `${originUrl} /?room=${deal.id} ${dealValuesString} ${msgsTextString}`.toLowerCase();
+
     return {
       ...deal,
       latestMsg,
@@ -263,7 +285,8 @@ export default function AdminCommandCenter() {
       needsAdminAttention,
       attentionReason,
       attentionSender,
-      totalMessages: roomMsgs.length
+      totalMessages: roomMsgs.length,
+      fullSearchIndex
     };
   }).sort((a, b) => {
     if (a.needsAdminAttention !== b.needsAdminAttention) {
@@ -273,21 +296,24 @@ export default function AdminCommandCenter() {
   });
 
   const nonArchivedDeals = enrichedDeals.filter((d) => d.status !== "archived");
+  const activeDealsCount = nonArchivedDeals.filter((d) => d.status === "active").length;
   const archivedDeals = enrichedDeals.filter((d) => d.status === "archived");
   const priorityCount = nonArchivedDeals.filter((d) => d.needsAdminAttention).length;
 
+  const cleanedSearch = normalizeSearchQuery(searchQuery);
+
   const visibleDeals = enrichedDeals.filter((d) => {
+    // When searching, search across ALL rooms (including Archived) unless Archived tab is explicitly selected
+    if (cleanedSearch) {
+      if (filterTab === "archived" && d.status !== "archived") return false;
+      return d.fullSearchIndex.includes(cleanedSearch);
+    }
+
     if (filterTab === "archived") return d.status === "archived";
     if (d.status === "archived") return false;
     if (filterTab === "priority" && !d.needsAdminAttention) return false;
     if (filterTab === "active" && d.status !== "active") return false;
     if (filterTab === "inactive" && !d.inactivity.isStale) return false;
-
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      const hay = `${d.id} ${d.title || ""} ${d.customer_name || ""} ${d.customer_email || ""} ${d.party_b_name || ""} ${d.party_b_email || ""}`.toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
     return true;
   });
 
@@ -300,8 +326,10 @@ export default function AdminCommandCenter() {
     .adm-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
     .adm-tab { background: #0d1d3d; border: 1px solid #234275; color: #cbd5e1; padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
     .adm-tab.active { background: #2563eb; border-color: #60a5fa; color: #ffffff; }
-    .adm-search { background: #0a162e; border: 1px solid #234275; color: #f8fafc; padding: 9px 14px; border-radius: 10px; font-size: 13px; min-width: 260px; outline: none; }
-    .adm-search:focus { border-color: #38bdf8; }
+    .adm-search-box { position: relative; display: flex; align-items: center; flex: 1; min-width: 280px; max-width: 440px; }
+    .adm-search { width: 100%; background: #0a162e; border: 1.5px solid #2d5599; color: #f8fafc; padding: 10px 36px 10px 14px; border-radius: 10px; font-size: 13px; outline: none; }
+    .adm-search:focus { border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18); }
+    .adm-clear-btn { position: absolute; right: 10px; background: none; border: none; color: #94a3b8; font-size: 15px; cursor: pointer; }
     .adm-list { display: flex; flex-direction: column; gap: 12px; }
     .adm-row { background: #0b1833; border: 1px solid #1e3a6e; border-radius: 16px; padding: 16px 20px; display: grid; grid-template-columns: 1.45fr 1.5fr 1.25fr; gap: 16px; align-items: center; transition: border-color 0.2s; }
     .adm-row:hover { border-color: #38bdf8; }
@@ -339,7 +367,7 @@ export default function AdminCommandCenter() {
               <p style={{ fontSize: 13, color: "#6ee7b7" }}>✓ Verification link sent to <strong>{loginInput}</strong>. Click it to open the Admin Console.</p>
             ) : (
               <form onSubmit={sendAdminLogin} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                <input type="email" required value={loginInput} onChange={(e) => setLoginInput(e.target.value)} placeholder="Admin email address..." className="adm-search" style={{ width: "100%" }} />
+                <input type="email" required value={loginInput} onChange={(e) => setLoginInput(e.target.value)} placeholder="Admin email address..." className="adm-search" />
                 <button disabled={sending} type="submit" className="adm-btn adm-btn-primary" style={{ justifyContent: "center", padding: 11 }}>
                   {sending ? "Sending Link..." : "Send Admin Login Link"}
                 </button>
@@ -372,7 +400,7 @@ export default function AdminCommandCenter() {
             </span>
             <h1 style={{ fontSize: 22, fontWeight: 800, marginTop: 4 }}>All Deal Rooms &amp; Priority Support Queue</h1>
             <p style={{ fontSize: 12, color: "#dbeafe", marginTop: 4 }}>
-              Admin: <strong>{userEmail}</strong> • Live Rooms: <strong>{nonArchivedDeals.length}</strong> • Priority Alerts: <strong>{priorityCount}</strong> • Archived Vault: <strong>{archivedDeals.length}</strong>
+              Admin: <strong>{userEmail}</strong> • Total Active Rooms: <strong>{activeDealsCount}</strong> • All Live Rooms: <strong>{nonArchivedDeals.length}</strong> • Priority Alerts: <strong>{priorityCount}</strong> • Archived: <strong>{archivedDeals.length}</strong>
             </p>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
@@ -386,11 +414,11 @@ export default function AdminCommandCenter() {
             <button onClick={() => setFilterTab("all")} className={`adm-tab ${filterTab === "all" ? "active" : ""}`}>
               All Rooms ({nonArchivedDeals.length})
             </button>
-            <button onClick={() => setFilterTab("priority")} className={`adm-tab ${filterTab === "priority" ? "active" : ""}`} style={priorityCount > 0 ? { borderColor: "#f87171", color: "#fca5a5" } : {}}>
-              🚨 Priority / @Mentions ({priorityCount})
+            <button onClick={() => setFilterTab("active")} className={`adm-tab ${filterTab === "active" ? "active" : ""}`} style={{ borderColor: "#34d399", color: filterTab === "active" ? "#fff" : "#6ee7b7" }}>
+              Active Deals ({activeDealsCount})
             </button>
-            <button onClick={() => setFilterTab("active")} className={`adm-tab ${filterTab === "active" ? "active" : ""}`}>
-              Active Deals
+            <button onClick={() => setFilterTab("priority")} className={`adm-tab ${filterTab === "priority" ? "active" : ""}`} style={priorityCount > 0 ? { borderColor: "#f87171", color: "#fca5a5" } : {}}>
+              🚨 Priority ({priorityCount})
             </button>
             <button onClick={() => setFilterTab("inactive")} className={`adm-tab ${filterTab === "inactive" ? "active" : ""}`}>
               Inactive 48h+
@@ -400,19 +428,26 @@ export default function AdminCommandCenter() {
             </button>
           </div>
 
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search Room ID, title, or email..."
-            className="adm-search"
-          />
+          <div className="adm-search-box">
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search Room Link, ID, Name, Email, Phone, Txn ID..."
+              className="adm-search"
+            />
+            {searchQuery && (
+              <button type="button" onClick={() => setSearchQuery("")} className="adm-clear-btn" title="Clear search">
+                ✕
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="adm-list">
           {visibleDeals.length === 0 && (
             <div style={{ textAlign: "center", padding: 40, color: "#94a3b8", background: "#0b1833", borderRadius: 16 }}>
-              No rooms match this filter.
+              No rooms match your search or filter.
             </div>
           )}
           {visibleDeals.map((room) => {
