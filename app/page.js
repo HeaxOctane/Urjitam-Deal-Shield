@@ -186,8 +186,8 @@ export default function DealShieldRoom() {
               payload.new.sender_role === "Admin" &&
               String(payload.new.content || "").includes("[TICKET RESOLVED]")
             ) {
-              setResolvedBannerText("✅ Your support ticket has been resolved by Urjitam Admin.");
-              alert("✅ Your support ticket has been resolved by Urjitam Admin.");
+              setResolvedBannerText("✅ Your support ticket has been resolved by Urjitam Deal Shield Team.");
+              alert("✅ Your support ticket has been resolved by Urjitam Deal Shield Team.");
             }
           }
         }
@@ -400,7 +400,7 @@ export default function DealShieldRoom() {
     setTicketCompany("");
     setTicketPhone("");
     setTicketQuery("");
-    alert("✅ Support ticket has been raised");
+    alert("✅ Support ticket has been raised will get resolved shortly by Urjitam Deal Shield Team");
   };
 
   const copyRoomLink = () => {
