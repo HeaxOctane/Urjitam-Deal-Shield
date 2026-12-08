@@ -192,7 +192,7 @@ export default function AdminCommandCenter() {
       sender_role: "Admin",
       sender_name: "Urjitam Admin",
       sender_email: userEmail,
-      content: `✅ [TICKET RESOLVED] Your support ticket has been resolved by Urjitam Admin (${userEmail}) on ${formatDateTime(new Date().toISOString())}.`
+      content: `✅ [TICKET RESOLVED] Your support ticket has been resolved by Urjitam Deal Shield Team (${userEmail}) on ${formatDateTime(new Date().toISOString())}.`
     });
     if (error) {
       alert("Error marking ticket resolved: " + error.message);
