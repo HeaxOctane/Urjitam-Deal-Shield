@@ -210,46 +210,7 @@ export default function DealShieldRoom() {
     }
     return latestPin;
   })();
-  const TERMS_VERSION = "v1.0";
-  const [termsAgreed, setTermsAgreed] = useState(false);
-  const [submittingConsent, setSubmittingConsent] = useState(false);
-  const [showPartyPopup, setShowPartyPopup] = useState(true);
-  const [isScrolling, setIsScrolling] = useState(false);
-  const scrollTimerRef = useRef(null);
-
-  const handleChatScroll = () => {
-    setIsScrolling(true);
-    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
-    scrollTimerRef.current = setTimeout(() => setIsScrolling(false), 1200);
-  };
-
-  const hasAcceptedVersion = (emailToCheck) => {
-    if (!emailToCheck) return false;
-    return messages.some(
-      (msg) =>
-        String(msg.content || "").startsWith(`[UDS_TERMS_${TERMS_VERSION}]`) &&
-        msg.sender_email?.toLowerCase() === emailToCheck.toLowerCase()
-    );
-  };
-
-  const partyAConsented = hasAcceptedVersion(deal?.customer_email);
-  const partyBConsented = hasAcceptedVersion(deal?.party_b_email);
-  const isDealActivated = partyAConsented && partyBConsented;
-  const iHaveConsented = hasAcceptedVersion(userEmail);
-
-  const handleConfirmUdsTerms = async () => {
-    if (!termsAgreed || !roomId || submittingConsent) return;
-    setSubmittingConsent(true);
-    await supabase.from("messages").insert({
-      deal_id: roomId,
-      sender_role: "System",
-      sender_name: getSenderDisplayName(),
-      sender_email: userEmail,
-      content: `[UDS_TERMS_${TERMS_VERSION}] ✅ ${getSenderDisplayName()} (${getSenderRoleLabel()} • ${userEmail}) accepted UDS Deal Terms & Conditions (${TERMS_VERSION}).`
-    });
-    setSubmittingConsent(false);
-  };
-
+  
   const handlePinMessage = async (msgObj, cleanBody) => {
     if (!roomId) return;
     const pinPayload = {
