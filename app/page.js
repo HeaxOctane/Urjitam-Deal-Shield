@@ -24,69 +24,81 @@ function maskEmail(email) {
 
 function formatTime(iso) {
   if (!iso) return "";
-  try {
-    return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  } catch {
-    return "";
-  }
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  let hours = d.getHours();
+  const minutes = String(d.getMinutes()).padStart(2, "0");
+  const ampm = hours >= 12 ? "PM" : "AM";
+  hours = hours % 12 || 12;
+  return `${hours}:${minutes} ${ampm}`;
 }
 
 function formatFullDate(iso) {
   if (!iso) return "";
-  try {
-    return new Date(iso).toLocaleString();
-  } catch {
-    return iso;
-  }
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso);
+  return `${d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}, ${formatTime(iso)}`;
 }
+
+// ================= BLOCK 2: CSS STYLES =================
 // ================= BLOCK 2: CSS STYLES =================
 const CHAT_STYLES = `
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { background: #090d16; color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  .ds-center-screen { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: radial-gradient(circle at top, #111c33 0%, #090d16 70%); }
-  .ds-card { width: 100%; max-width: 420px; background: #111827; border: 1px solid #1f2937; border-radius: 20px; padding: 28px; box-shadow: 0 20px 50px rgba(0,0,0,0.5); }
-  .ds-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #34d399; background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.3); padding: 5px 12px; border-radius: 999px; }
-  .ds-input { width: 100%; background: #0b1120; border: 1px solid #334155; color: #f8fafc; padding: 12px 14px; border-radius: 12px; font-size: 14px; outline: none; transition: border-color 0.2s; }
-  .ds-input:focus { border-color: #10b981; }
-  .ds-btn-primary { width: 100%; background: linear-gradient(135deg, #10b981, #059669); color: #fff; border: none; padding: 12px 16px; border-radius: 12px; font-size: 14px; font-weight: 600; cursor: pointer; transition: opacity 0.2s; }
-  .ds-btn-primary:hover { opacity: 0.92; }
-  .ds-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-  .ds-shell { height: 100vh; max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; background: #0f172a; border-left: 1px solid #1e293b; border-right: 1px solid #1e293b; box-shadow: 0 0 60px rgba(0,0,0,0.6); }
-  .ds-header { background: #111827; border-bottom: 1px solid #1e293b; padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; z-index: 20; }
-  .ds-avatar { width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(135deg, #10b981, #0284c7); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px; color: #fff; flex-shrink: 0; }
-  .ds-chip-btn { background: #1e293b; border: 1px solid #334155; color: #e2e8f0; padding: 7px 12px; border-radius: 10px; font-size: 12px; font-weight: 500; cursor: pointer; transition: background 0.15s; }
-  .ds-chip-btn:hover { background: #334155; }
-  .ds-chip-green { background: rgba(16,185,129,0.15); border: 1px solid rgba(16,185,129,0.4); color: #6ee7b7; }
-  .ds-chip-amber { background: rgba(245,158,11,0.15); border: 1px solid rgba(245,158,11,0.4); color: #fcd34d; }
-  .ds-drawer { background: #0b1120; border-bottom: 1px solid #1e293b; padding: 14px 18px; }
-  .ds-feed { flex: 1; overflow-y: auto; padding: 20px 18px; display: flex; flex-direction: column; gap: 12px; background-color: #0b1120; background-image: radial-gradient(#1e293b 1px, transparent 1px); background-size: 20px 20px; }
+  body { background: #060e21; color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+
+  /* Visitor Verification & Gate Screens (Fintech Trust-Blue) */
+  .ds-center-screen { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: radial-gradient(circle at 50% 0%, #173b7a 0%, #07122b 60%, #040917 100%); }
+  .ds-visitor-card { width: 100%; max-width: 440px; background: #ffffff; color: #0f172a; border-radius: 20px; overflow: hidden; box-shadow: 0 28px 70px rgba(2, 8, 23, 0.75); border: 1px solid rgba(147, 197, 253, 0.35); }
+  .ds-visitor-banner { background: linear-gradient(135deg, #0b2254 0%, #1d4ed8 65%, #0284c7 100%); padding: 24px 28px; color: #ffffff; }
+  .ds-visitor-body { padding: 24px 28px 28px; background: #ffffff; }
+  .ds-visitor-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #e0f2fe; background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.32); padding: 5px 12px; border-radius: 999px; }
+  .ds-visitor-input { width: 100%; background: #f8fafc; border: 1.5px solid #cbd5e1; color: #0f172a; padding: 12px 14px; border-radius: 12px; font-size: 14px; outline: none; transition: border-color 0.2s, box-shadow 0.2s; }
+  .ds-visitor-input:focus { border-color: #2563eb; background: #ffffff; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16); }
+  .ds-card { width: 100%; max-width: 420px; background: #0b1730; border: 1px solid #1e3a6e; border-radius: 20px; padding: 28px; box-shadow: 0 24px 60px rgba(2, 8, 23, 0.75); }
+  .ds-btn-primary { width: 100%; background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #ffffff; border: none; padding: 13px 16px; border-radius: 12px; font-size: 14px; font-weight: 600; cursor: pointer; transition: opacity 0.2s, transform 0.1s; box-shadow: 0 8px 20px rgba(37, 99, 235, 0.32); }
+  .ds-btn-primary:hover { opacity: 0.94; }
+  .ds-btn-primary:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none; }
+
+  /* Chat Room Interface (Trust-Blue Palette) */
+  .ds-input { width: 100%; background: #071126; border: 1px solid #234275; color: #f8fafc; padding: 12px 14px; border-radius: 12px; font-size: 14px; outline: none; transition: border-color 0.2s, box-shadow 0.2s; }
+  .ds-input:focus { border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18); }
+  .ds-shell { height: 100vh; max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; background: #0a162e; border-left: 1px solid #1d3663; border-right: 1px solid #1d3663; box-shadow: 0 0 70px rgba(2, 8, 23, 0.85); }
+  .ds-header { background: linear-gradient(135deg, #0b1f47 0%, #102a5c 100%); border-bottom: 1px solid #234275; padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; z-index: 20; }
+  .ds-avatar { width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(135deg, #2563eb, #0ea5e9); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px; color: #ffffff; flex-shrink: 0; box-shadow: 0 4px 14px rgba(14, 165, 233, 0.38); }
+  .ds-chip-btn { background: #132852; border: 1px solid #284b85; color: #e0f2fe; padding: 7px 12px; border-radius: 10px; font-size: 12px; font-weight: 500; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+  .ds-chip-btn:hover { background: #1b3870; border-color: #38bdf8; }
+  .ds-chip-green { background: rgba(37, 99, 235, 0.28); border: 1px solid rgba(96, 165, 250, 0.55); color: #bae6fd; }
+  .ds-chip-amber { background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.45); color: #fde68a; }
+  .ds-drawer { background: #081226; border-bottom: 1px solid #1d3663; padding: 14px 18px; }
+  .ds-feed { flex: 1; overflow-y: auto; padding: 20px 18px; display: flex; flex-direction: column; gap: 12px; background-color: #071126; background-image: radial-gradient(#162e59 1px, transparent 1px); background-size: 20px 20px; }
   .ds-msg-row { display: flex; flex-direction: column; max-width: 75%; padding: 4px; border-radius: 18px; transition: background 0.35s ease, box-shadow 0.35s ease; }
   .ds-msg-row.mine { align-self: flex-end; align-items: flex-end; }
   .ds-msg-row.theirs { align-self: flex-start; align-items: flex-start; }
-  .ds-msg-row.ds-highlight { background: rgba(16, 185, 129, 0.22); box-shadow: 0 0 0 2px #10b981; }
-  .ds-msg-meta { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #94a3b8; margin-bottom: 4px; padding: 0 4px; }
-  .ds-bubble { padding: 10px 14px; border-radius: 16px; font-size: 14px; line-height: 1.45; position: relative; word-break: break-word; box-shadow: 0 2px 8px rgba(0,0,0,0.25); }
-  .ds-bubble.mine { background: linear-gradient(135deg, #059669, #047857); color: #ffffff; border-bottom-right-radius: 4px; }
-  .ds-bubble.theirs { background: #1e293b; border: 1px solid #334155; color: #f1f5f9; border-bottom-left-radius: 4px; }
-  .ds-time { display: block; font-size: 10px; opacity: 0.7; text-align: right; margin-top: 4px; }
-  .ds-quote { background: rgba(0,0,0,0.28); border-left: 3px solid #34d399; padding: 6px 10px; border-radius: 6px; margin-bottom: 6px; font-size: 12px; cursor: pointer; transition: background 0.15s; }
-  .ds-quote:hover { background: rgba(0,0,0,0.45); }
-  .ds-system { align-self: center; background: rgba(30,41,59,0.85); border: 1px solid #334155; color: #94a3b8; font-size: 11px; padding: 5px 14px; border-radius: 999px; margin: 4px 0; text-align: center; }
-  .ds-footer { background: #111827; border-top: 1px solid #1e293b; padding: 12px 16px; }
+  .ds-msg-row.ds-highlight { background: rgba(56, 189, 248, 0.24); box-shadow: 0 0 0 2px #38bdf8; }
+  .ds-msg-meta { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #93c5fd; margin-bottom: 4px; padding: 0 4px; }
+  .ds-bubble { padding: 10px 14px; border-radius: 16px; font-size: 14px; line-height: 1.45; position: relative; word-break: break-word; box-shadow: 0 4px 14px rgba(2, 8, 23, 0.38); }
+  .ds-bubble.mine { background: linear-gradient(135deg, #2563eb, #1e40af); color: #ffffff; border-bottom-right-radius: 4px; }
+  .ds-bubble.theirs { background: #13264a; border: 1px solid #26467d; color: #f8fafc; border-bottom-left-radius: 4px; }
+  .ds-time { display: block; font-size: 10px; opacity: 0.78; text-align: right; margin-top: 4px; letter-spacing: 0.02em; }
+  .ds-quote { background: rgba(6, 14, 33, 0.45); border-left: 3px solid #38bdf8; padding: 6px 10px; border-radius: 6px; margin-bottom: 6px; font-size: 12px; cursor: pointer; transition: background 0.15s; }
+  .ds-quote:hover { background: rgba(6, 14, 33, 0.7); }
+  .ds-system { align-self: center; background: rgba(19, 40, 82, 0.92); border: 1px solid #284b85; color: #bae6fd; font-size: 11px; padding: 5px 14px; border-radius: 999px; margin: 4px 0; text-align: center; }
+  .ds-footer { background: #0b1833; border-top: 1px solid #1d3663; padding: 12px 16px; }
   .ds-composer { display: flex; align-items: center; gap: 8px; }
-  .ds-icon-btn { width: 42px; height: 42px; border-radius: 12px; background: #1e293b; border: 1px solid #334155; color: #e2e8f0; font-size: 18px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
-  .ds-icon-btn:hover { background: #334155; }
-  .ds-send-btn { height: 42px; padding: 0 18px; border-radius: 12px; background: #10b981; border: none; color: #fff; font-weight: 600; font-size: 14px; cursor: pointer; flex-shrink: 0; }
-  .ds-send-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-  .ds-menu { position: absolute; right: 0; top: 44px; width: 245px; background: #111827; border: 1px solid #334155; border-radius: 12px; padding: 6px; box-shadow: 0 12px 30px rgba(0,0,0,0.5); z-index: 40; }
+  .ds-icon-btn { width: 42px; height: 42px; border-radius: 12px; background: #132852; border: 1px solid #284b85; color: #7dd3fc; font-size: 18px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; transition: background 0.15s; }
+  .ds-icon-btn:hover { background: #1b3870; }
+  .ds-send-btn { height: 42px; padding: 0 18px; border-radius: 12px; background: linear-gradient(135deg, #2563eb, #1d4ed8); border: none; color: #ffffff; font-weight: 600; font-size: 14px; cursor: pointer; flex-shrink: 0; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4); }
+  .ds-send-btn:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+  .ds-menu { position: absolute; right: 0; top: 44px; width: 245px; background: #0b1833; border: 1px solid #284b85; border-radius: 12px; padding: 6px; box-shadow: 0 14px 34px rgba(2, 8, 23, 0.75); z-index: 40; }
   .ds-menu-item { width: 100%; text-align: left; background: transparent; border: none; color: #e2e8f0; padding: 9px 12px; border-radius: 8px; font-size: 12px; cursor: pointer; display: block; }
-  .ds-menu-item:hover { background: #1e293b; }
-  .ds-member-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; background: #1e293b; border: 1px solid #334155; padding: 5px 10px; border-radius: 999px; color: #cbd5e1; }
-  .ds-make-admin-btn { background: rgba(245,158,11,0.18); border: 1px solid rgba(245,158,11,0.45); color: #fcd34d; border-radius: 999px; padding: 2px 8px; font-size: 10px; font-weight: 600; cursor: pointer; }
+  .ds-menu-item:hover { background: #132852; }
+  .ds-member-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; background: #132852; border: 1px solid #284b85; padding: 5px 10px; border-radius: 999px; color: #e0f2fe; }
+  .ds-make-admin-btn { background: rgba(245, 158, 11, 0.18); border: 1px solid rgba(245, 158, 11, 0.45); color: #fcd34d; border-radius: 999px; padding: 2px 8px; font-size: 10px; font-weight: 600; cursor: pointer; }
   .ds-make-admin-btn:hover { background: #d97706; color: #fff; }
-  .ds-remove-btn { background: rgba(239,68,68,0.18); border: 1px solid rgba(239,68,68,0.4); color: #fca5a5; border-radius: 999px; width: 18px; height: 18px; font-size: 10px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+  .ds-remove-btn { background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5; border-radius: 999px; width: 18px; height: 18px; font-size: 10px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
   .ds-remove-btn:hover { background: #ef4444; color: #fff; }
 `;
+
 // ================= BLOCK 3: STATE, COOLDOWN TIMER & REALTIME =================
 export default function ChatRoom() {
   const [deal, setDeal] = useState(null);
@@ -597,6 +609,7 @@ export default function ChatRoom() {
     setTimeout(() => setCopied(false), 2000);
   };
 // ================= BLOCK 7: SECURITY GATES & LOGIN SCREEN =================
+ // ================= BLOCK 7: SECURITY GATES & LOGIN SCREEN =================
   const allowedEmails = (deal?.allowed_emails || []).map((x) => String(x).toLowerCase().trim());
   const hasRoomAccess =
     Boolean(userEmail) &&
@@ -609,7 +622,7 @@ export default function ChatRoom() {
         <style>{CHAT_STYLES}</style>
         <div className="ds-center-screen">
           <div className="ds-card" style={{ textAlign: "center" }}>
-            <p style={{ fontSize: "15px", color: "#94a3b8" }}>Verifying Deal Shield session...</p>
+            <p style={{ fontSize: "15px", color: "#93c5fd" }}>Verifying Deal Shield session...</p>
           </div>
         </div>
       </>
@@ -635,50 +648,65 @@ export default function ChatRoom() {
       <>
         <style>{CHAT_STYLES}</style>
         <div className="ds-center-screen">
-          <div className="ds-card">
-            <span className="ds-badge">🛡️ Deal Shield Security</span>
-            <h1 style={{ fontSize: "21px", fontWeight: 700, marginTop: "14px" }}>{deal?.title || "Protected Deal Room"}</h1>
-            <p style={{ fontSize: "13px", color: "#94a3b8", marginTop: "6px", marginBottom: "20px" }}>
-              Verify your registered email to unlock end-to-end logged communication.
-            </p>
+          <div className="ds-visitor-card">
+            <div className="ds-visitor-banner">
+              <span className="ds-visitor-badge">🛡️ Deal Shield Verified Room</span>
+              <h1 style={{ fontSize: "21px", fontWeight: 700, marginTop: "12px", lineHeight: 1.3 }}>
+                {deal?.title || "Protected Deal Room"}
+              </h1>
+              <p style={{ fontSize: "12px", color: "#dbeafe", marginTop: "6px" }}>
+                End-to-end logged communication &amp; escrow-grade audit trail
+              </p>
+            </div>
 
-            {linkSent ? (
-              <div style={{ background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.3)", borderRadius: "12px", padding: "14px" }}>
-                <p style={{ fontSize: "14px", fontWeight: 600, color: "#6ee7b7" }}>Verification link sent!</p>
-                <p style={{ fontSize: "12px", color: "#cbd5e1", marginTop: "4px" }}>
-                  Check <strong>{loginEmailInput}</strong> and click the link to enter this room.
-                </p>
-                <p style={{ fontSize: "12px", color: "#fcd34d", background: "rgba(245,158,11,0.12)", border: "1px solid rgba(245,158,11,0.3)", borderRadius: "8px", padding: "8px 10px", marginTop: "10px" }}>
-                  ⚠️ Didn&apos;t see it in Inbox? Please check your <strong>Spam</strong> or <strong>Promotions</strong> folder before requesting again.
-                </p>
-                <button
-                  type="button"
-                  disabled={cooldownSeconds > 0}
-                  onClick={() => setLinkSent(false)}
-                  style={{ background: "none", border: "none", color: cooldownSeconds > 0 ? "#64748b" : "#34d399", fontSize: "12px", textDecoration: cooldownSeconds > 0 ? "none" : "underline", marginTop: "10px", cursor: cooldownSeconds > 0 ? "not-allowed" : "pointer" }}
-                >
-                  {cooldownSeconds > 0 ? `Resend or change email in ${cooldownSeconds}s` : "Resend or use a different email"}
-                </button>
+            <div className="ds-visitor-body">
+              <p style={{ fontSize: "13px", color: "#475569", marginBottom: "16px", lineHeight: 1.5 }}>
+                Enter your registered email address to verify your identity and enter this deal room.
+              </p>
+
+              {linkSent ? (
+                <div style={{ background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "12px", padding: "16px" }}>
+                  <p style={{ fontSize: "14px", fontWeight: 700, color: "#1d4ed8" }}>✓ Verification link sent!</p>
+                  <p style={{ fontSize: "12px", color: "#334155", marginTop: "4px" }}>
+                    Check <strong>{loginEmailInput}</strong> and click the link to unlock the room.
+                  </p>
+                  <p style={{ fontSize: "12px", color: "#92400e", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: "8px", padding: "8px 10px", marginTop: "10px" }}>
+                    ⚠️ Didn&apos;t see it in Inbox? Please check your <strong>Spam</strong> or <strong>Promotions</strong> folder before requesting again.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={cooldownSeconds > 0}
+                    onClick={() => setLinkSent(false)}
+                    style={{ background: "none", border: "none", color: cooldownSeconds > 0 ? "#64748b" : "#2563eb", fontSize: "12px", fontWeight: 600, textDecoration: cooldownSeconds > 0 ? "none" : "underline", marginTop: "12px", cursor: cooldownSeconds > 0 ? "not-allowed" : "pointer" }}
+                  >
+                    {cooldownSeconds > 0 ? `Resend or change email in ${cooldownSeconds}s` : "Resend or use a different email"}
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={sendDeviceAccessLink} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                  <input
+                    type="email"
+                    required
+                    value={loginEmailInput}
+                    onChange={(e) => setLoginEmailInput(e.target.value)}
+                    placeholder="Enter your registered email..."
+                    className="ds-visitor-input"
+                  />
+                  <button type="submit" disabled={sendingLink || cooldownSeconds > 0} className="ds-btn-primary">
+                    {sendingLink
+                      ? "Sending Access Link..."
+                      : cooldownSeconds > 0
+                      ? `Please wait ${cooldownSeconds}s before requesting again`
+                      : "Verify & Enter Deal Room →"}
+                  </button>
+                </form>
+              )}
+
+              <div style={{ marginTop: "18px", paddingTop: "14px", borderTop: "1px solid #e2e8f0", display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "11px", color: "#64748b" }}>
+                <span>🔒 256-Bit Encrypted Session</span>
+                <span>Protected by Urjitam</span>
               </div>
-            ) : (
-              <form onSubmit={sendDeviceAccessLink} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                <input
-                  type="email"
-                  required
-                  value={loginEmailInput}
-                  onChange={(e) => setLoginEmailInput(e.target.value)}
-                  placeholder="Enter your registered email..."
-                  className="ds-input"
-                />
-                <button type="submit" disabled={sendingLink || cooldownSeconds > 0} className="ds-btn-primary">
-                  {sendingLink
-                    ? "Sending Access Link..."
-                    : cooldownSeconds > 0
-                    ? `Please wait ${cooldownSeconds}s before requesting again`
-                    : "Send Secure Access Link"}
-                </button>
-              </form>
-            )}
+            </div>
           </div>
         </div>
       </>
@@ -703,6 +731,7 @@ export default function ChatRoom() {
       </>
     );
   }
+
 // ================= BLOCK 8: ROOM HEADER & LOCK BANNER =================
   const roomTitle = deal?.title || `Deal Room #${roomId.slice(0, 8)}`;
 
@@ -718,7 +747,7 @@ export default function ChatRoom() {
                 <h1 style={{ fontSize: "15px", fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                   {roomTitle}
                 </h1>
-                <span style={{ fontSize: "11px", padding: "2px 8px", borderRadius: "999px", background: deal?.status === "active" ? "rgba(16,185,129,0.18)" : "#1e293b", color: deal?.status === "active" ? "#34d399" : deal?.status === "closed" ? "#f87171" : "#fbbf24", border: "1px solid rgba(255,255,255,0.1)" }}>
+                <span style={{ fontSize: "11px", padding: "2px 8px", borderRadius: "999px", background: deal?.status === "active" ? "rgba(37,99,235,0.18)" : "#1e293b", color: deal?.status === "active" ? "#38bdf8" : deal?.status === "closed" ? "#f87171" : "#fbbf24", border: "1px solid rgba(255,255,255,0.1)" }}>
                   {deal?.status === "active" ? "● Active" : deal?.status === "closed" ? "● Closed" : deal?.status || "Pending"}
                 </span>
               </div>
@@ -753,7 +782,7 @@ export default function ChatRoom() {
                 <button type="button" onClick={() => { copyRoomLink(); setShareMenuOpen(false); }} className="ds-menu-item">
                   🔗 Copy Room Invite Link
                 </button>
-                <button type="button" onClick={() => { downloadChatBackup(); setShareMenuOpen(false); }} className="ds-menu-item" style={{ color: "#6ee7b7" }}>
+                <button type="button" onClick={() => { downloadChatBackup(); setShareMenuOpen(false); }} className="ds-menu-item" style={{ color: "#93c5fd" }}>
                   💾 Save Chat Backup to Device
                 </button>
                 <button type="button" onClick={switchAccount} className="ds-menu-item" style={{ color: "#f87171" }}>
@@ -860,7 +889,7 @@ export default function ChatRoom() {
                 return (
                   <span key={em} className="ds-member-pill">
                     <span>{em}</span>
-                    <span style={{ fontSize: "10px", color: isAlreadyAdmin ? "#fbbf24" : isPrimary ? "#34d399" : "#94a3b8" }}>
+                    <span style={{ fontSize: "10px", color: isAlreadyAdmin ? "#fbbf24" : isPrimary ? "#38bdf8" : "#94a3b8" }}>
                       ({tag})
                     </span>
                     {isTeamAdmin && !isAlreadyAdmin && (
@@ -924,7 +953,7 @@ export default function ChatRoom() {
                     rel="noreferrer"
                     style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#111827", border: "1px solid #1e293b", padding: "8px 12px", borderRadius: "8px", textDecoration: "none", fontSize: "12px" }}
                   >
-                    <span style={{ color: "#34d399", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.file_name || "Attachment"}</span>
+                    <span style={{ color: "#38bdf8", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.file_name || "Attachment"}</span>
                     <span style={{ color: "#64748b", marginLeft: "8px", flexShrink: 0 }}>{m.sender_name}</span>
                   </a>
                 ))}
@@ -978,8 +1007,8 @@ export default function ChatRoom() {
                       className="ds-quote"
                     >
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
-                        <strong style={{ fontSize: "11px", color: "#6ee7b7" }}>{m.reply_sender}</strong>
-                        {m.reply_to_id && <span style={{ fontSize: "10px", color: "#34d399" }}>↑ Jump</span>}
+                        <strong style={{ fontSize: "11px", color: "#93c5fd" }}>{m.reply_sender}</strong>
+                        {m.reply_to_id && <span style={{ fontSize: "10px", color: "#38bdf8" }}>↑ Jump</span>}
                       </div>
                       <span style={{ opacity: 0.85, display: "block", marginTop: "2px" }}>{m.reply_preview}</span>
                     </div>
@@ -993,7 +1022,7 @@ export default function ChatRoom() {
                             <img src={fileLink} alt={m.file_name} style={{ maxHeight: "240px", borderRadius: "10px", display: "block" }} />
                           </a>
                         ) : (
-                          <a href={fileLink} target="_blank" rel="noreferrer" style={{ color: "#a7f3d0", fontWeight: 600, fontSize: "13px", textDecoration: "underline" }}>
+                          <a href={fileLink} target="_blank" rel="noreferrer" style={{ color: "#bae6fd", fontWeight: 600, fontSize: "13px", textDecoration: "underline" }}>
                             📎 {m.file_name || "Download File"}
                           </a>
                         )
@@ -1019,7 +1048,7 @@ export default function ChatRoom() {
                 onClick={() => jumpToMessage(replyTo.id)}
                 style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", cursor: "pointer" }}
               >
-                <span style={{ color: "#34d399", fontWeight: 600 }}>Replying to {replyTo.sender_name}: </span>
+                <span style={{ color: "#38bdf8", fontWeight: 600 }}>Replying to {replyTo.sender_name}: </span>
                 <span style={{ color: "#94a3b8" }}>{replyTo.content || replyTo.file_name || "Media"}</span>
               </div>
               <button type="button" onClick={() => setReplyTo(null)} style={{ background: "none", border: "none", color: "#94a3b8", cursor: "pointer", marginLeft: "10px" }}>
