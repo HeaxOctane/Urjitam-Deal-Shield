@@ -493,6 +493,38 @@ export default function DealShieldRoom() {
       color: ${isLight ? "#475569" : "#94a3b8"};
       flex-shrink: 0;
     }
+    .ds-chat-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.ds-party-popup {
+  position: absolute;
+  top: 10px;
+  left: 16px;
+  right: 16px;
+  z-index: 30;
+  background: ${isLight ? "rgba(248, 250, 252, 0.96)" : "rgba(11, 24, 51, 0.95)"};
+  border: 1px solid ${isLight ? "#cbd5e1" : "#2d5599"};
+  border-radius: 12px;
+  padding: 9px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.ds-party-popup.hidden {
+  opacity: 0;
+  transform: translateY(-12px);
+  pointer-events: none;
+}
+
     .ds-pin-bar {
       background: ${isLight ? "#eff6ff" : "rgba(37, 99, 235, 0.16)"};
       border-bottom: 1px solid ${isLight ? "#bfdbfe" : "#2d5599"};
