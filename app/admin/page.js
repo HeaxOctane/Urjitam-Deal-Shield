@@ -246,7 +246,7 @@ export default function AdminCommandCenter() {
     if (nextStatus === "closed") {
       const blob = downloadOfflineTranscript(room, "CLOSED");
       const closeBackupPath = `backups/DealShield_${room.id}_CLOSED_${Date.now()}.html`;
-      await supabase.storage.from("Deal Files").upload(closeBackupPath, blob, { contentType: "text/html", upsert: true });
+      await supabase.storage.from("deal files").upload(closeBackupPath, blob, { contentType: "text/html", upsert: true });
     }
 
     const { error } = await supabase.from("deals").update({ status: nextStatus }).eq("id", room.id);
