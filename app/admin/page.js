@@ -36,7 +36,6 @@ function getInactivityInfo(lastIso) {
 function normalizeSearchQuery(raw) {
   const trimmed = raw.trim().toLowerCase();
   if (!trimmed) return "";
-  // Extract room ID automatically if user pastes a full URL or ?room=xyz
   const roomMatch = trimmed.match(/[?&]room=([^&\s]+)/);
   if (roomMatch && roomMatch[1]) {
     return decodeURIComponent(roomMatch[1]).trim();
@@ -58,6 +57,8 @@ export default function AdminCommandCenter() {
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedId, setCopiedId] = useState("");
   const [busyRoomId, setBusyRoomId] = useState("");
+  const [deleteModalRoom, setDeleteModalRoom] = useState(null);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const code = params.get("code");
@@ -148,7 +149,7 @@ export default function AdminCommandCenter() {
     setTimeout(() => setCopiedId(""), 2000);
   };
 
-  const buildTranscriptHtml = (room) => {
+  const buildTranscriptHtml = (room, label = "BACKUP") => {
     const msgs = [...(messagesByDeal[room.id] || [])].reverse();
     const rowsHtml = msgs.map((m) => `
       <div style="border-bottom:1px solid #e2e8f0;padding:10px 0;">
@@ -160,7 +161,7 @@ export default function AdminCommandCenter() {
 
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Deal Shield Record - ${room.id}</title></head>
       <body style="font-family:Arial,sans-serif;max-width:800px;margin:30px auto;padding:20px;color:#0f172a;">
-        <h2 style="color:#1d4ed8;margin-bottom:4px;">🛡️ Urjitam Deal Shield — Official Audit Transcript</h2>
+        <h2 style="color:#1d4ed8;margin-bottom:4px;">🛡️ Urjitam Deal Shield — Official Audit Transcript (${label})</h2>
         <p style="font-size:13px;color:#475569;"><strong>Room Title:</strong> ${room.title || "Untitled"} | <strong>Room ID:</strong> ${room.id}</p>
         <p style="font-size:13px;color:#475569;"><strong>Created:</strong> ${formatDateTime(room.created_at)} | <strong>Backup Generated:</strong> ${formatDateTime(new Date().toISOString())}</p>
         <p style="font-size:13px;color:#475569;"><strong>Party A:</strong> ${room.customer_name || ""} (${room.customer_email || ""}) | <strong>Party B:</strong> ${room.party_b_name || ""} (${room.party_b_email || ""})</p>
@@ -169,24 +170,32 @@ export default function AdminCommandCenter() {
       </body></html>`;
   };
 
-  const downloadOfflineTranscript = (room) => {
-    const htmlDoc = buildTranscriptHtml(room);
+  const downloadOfflineTranscript = (room, label = "Backup") => {
+    const htmlDoc = buildTranscriptHtml(room, label);
     const blob = new Blob([htmlDoc], { type: "text/html" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `DealShield_${room.id}_Backup.html`;
+    a.download = `DealShield_${room.id}_${label}.html`;
     a.click();
+    return blob;
   };
 
   const changeRoomStatus = async (room, nextStatus) => {
     const labels = {
       active: "ACTIVATE / RESTORE",
-      closed: "CLOSE & LOCK",
+      closed: "CLOSE & LOCK (with Automatic Cloud & Local Backup)",
       archived: "ARCHIVE (Move to Archived Vault)"
     };
     if (!window.confirm(`Are you sure you want to ${labels[nextStatus]} "${room.title || room.id}"?`)) return;
 
     setBusyRoomId(room.id);
+
+    if (nextStatus === "closed") {
+      const blob = downloadOfflineTranscript(room, "CLOSED");
+      const closeBackupPath = `backups/DealShield_${room.id}_CLOSED_${Date.now()}.html`;
+      await supabase.storage.from("Deal Files").upload(closeBackupPath, blob, { contentType: "text/html", upsert: true });
+    }
+
     const { error } = await supabase.from("deals").update({ status: nextStatus }).eq("id", room.id);
     if (error) {
       alert("Error updating room: " + error.message);
@@ -206,15 +215,16 @@ export default function AdminCommandCenter() {
     setBusyRoomId("");
   };
 
-  const deleteRoomWithAutoBackup = async (room) => {
-    if (!window.confirm(`PERMANENT DELETE "${room.title || room.id}"?\n\nAn automatic backup will be saved to Supabase Storage (Deal Files/backups/) AND downloaded to your device before deleting.`)) return;
+  const executeDeleteWithAutoBackup = async () => {
+    const room = deleteModalRoom;
+    if (!room || deleteConfirmText.trim().toUpperCase() !== "DELETE") return;
 
     setBusyRoomId(room.id);
     try {
-      const htmlDoc = buildTranscriptHtml(room);
+      const htmlDoc = buildTranscriptHtml(room, "DELETED");
       const blob = new Blob([htmlDoc], { type: "text/html" });
 
-      const backupPath = `backups/DealShield_${room.id}_${Date.now()}.html`;
+      const backupPath = `backups/DealShield_${room.id}_DELETED_${Date.now()}.html`;
       const { error: uploadErr } = await supabase.storage
         .from("Deal Files")
         .upload(backupPath, blob, { contentType: "text/html", upsert: true });
@@ -227,7 +237,7 @@ export default function AdminCommandCenter() {
 
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `DealShield_${room.id}_Backup.html`;
+      a.download = `DealShield_${room.id}_DELETED_Backup.html`;
       a.click();
 
       await supabase.from("messages").delete().eq("deal_id", room.id);
@@ -235,6 +245,8 @@ export default function AdminCommandCenter() {
       if (delErr) {
         alert("Backup saved, but room delete failed: " + delErr.message);
       } else {
+        setDeleteModalRoom(null);
+        setDeleteConfirmText("");
         alert(`✓ Automatic backup saved to Supabase Storage (${backupPath}) & downloaded locally. Room deleted.`);
         await loadAllRooms();
       }
@@ -266,7 +278,6 @@ export default function AdminCommandCenter() {
       }
     }
 
-    // Build complete searchable index across ALL deal fields, links, IDs, phones, payments, and messages
     const dealValuesString = Object.values(deal)
       .filter((v) => v !== null && v !== undefined && typeof v !== "object")
       .join(" ");
@@ -303,7 +314,6 @@ export default function AdminCommandCenter() {
   const cleanedSearch = normalizeSearchQuery(searchQuery);
 
   const visibleDeals = enrichedDeals.filter((d) => {
-    // When searching, search across ALL rooms (including Archived) unless Archived tab is explicitly selected
     if (cleanedSearch) {
       if (filterTab === "archived" && d.status !== "archived") return false;
       return d.fullSearchIndex.includes(cleanedSearch);
@@ -504,7 +514,7 @@ export default function AdminCommandCenter() {
                 </div>
 
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6, justifyContent: "flex-end" }}>
-                  <button type="button" onClick={() => downloadOfflineTranscript(room)} className="adm-btn" title="Download HTML transcript">
+                  <button type="button" onClick={() => downloadOfflineTranscript(room, "Backup")} className="adm-btn" title="Download HTML transcript">
                     📥 Backup
                   </button>
 
@@ -515,7 +525,7 @@ export default function AdminCommandCenter() {
                   )}
 
                   {room.status === "active" && (
-                    <button disabled={isBusy} type="button" onClick={() => changeRoomStatus(room, "closed")} className="adm-btn adm-btn-amber">
+                    <button disabled={isBusy} type="button" onClick={() => changeRoomStatus(room, "closed")} className="adm-btn adm-btn-amber" title="Close room & auto-save backup">
                       🔒 Close
                     </button>
                   )}
@@ -526,7 +536,13 @@ export default function AdminCommandCenter() {
                     </button>
                   )}
 
-                  <button disabled={isBusy} type="button" onClick={() => deleteRoomWithAutoBackup(room)} className="adm-btn adm-btn-red" title="Auto-backup to cloud & delete room">
+                  <button
+                    disabled={isBusy}
+                    type="button"
+                    onClick={() => { setDeleteModalRoom(room); setDeleteConfirmText(""); }}
+                    className="adm-btn adm-btn-red"
+                    title="Auto-backup to cloud & delete room"
+                  >
                     🗑️ Delete
                   </button>
 
@@ -542,6 +558,47 @@ export default function AdminCommandCenter() {
             );
           })}
         </div>
+
+        {deleteModalRoom && (
+          <div style={{ position: "fixed", inset: 0, background: "rgba(2, 6, 23, 0.85)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}>
+            <div style={{ width: "100%", maxWidth: 440, background: "#0b1833", border: "1.5px solid #f87171", borderRadius: 18, padding: 24, boxShadow: "0 20px 50px rgba(0,0,0,0.8)" }}>
+              <h3 style={{ fontSize: 18, color: "#fca5a5", marginBottom: 8 }}>⚠️ Confirm Permanent Room Deletion</h3>
+              <p style={{ fontSize: 13, color: "#cbd5e1", lineHeight: 1.5, marginBottom: 12 }}>
+                You are about to permanently delete <strong>{deleteModalRoom.title || deleteModalRoom.id}</strong>.
+                An automatic HTML backup will be saved to <strong>Supabase Storage (Deal Files/backups/)</strong> and downloaded to your device first.
+              </p>
+              <label style={{ display: "block", fontSize: 12, color: "#93c5fd", marginBottom: 6 }}>
+                Type <strong>DELETE</strong> below to confirm:
+              </label>
+              <input
+                type="text"
+                value={deleteConfirmText}
+                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                placeholder="Type DELETE"
+                className="adm-search"
+                style={{ marginBottom: 16 }}
+              />
+              <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+                <button
+                  type="button"
+                  onClick={() => { setDeleteModalRoom(null); setDeleteConfirmText(""); }}
+                  className="adm-btn"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={deleteConfirmText.trim().toUpperCase() !== "DELETE" || busyRoomId === deleteModalRoom.id}
+                  onClick={executeDeleteWithAutoBackup}
+                  className="adm-btn adm-btn-red"
+                  style={{ background: deleteConfirmText.trim().toUpperCase() === "DELETE" ? "#dc2626" : undefined, color: "#fff" }}
+                >
+                  {busyRoomId === deleteModalRoom.id ? "Backing up & Deleting..." : "Backup & Delete Room"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </>
   );
