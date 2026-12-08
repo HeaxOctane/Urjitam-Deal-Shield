@@ -246,7 +246,7 @@ export default function AdminCommandCenter() {
     if (nextStatus === "closed") {
       const blob = downloadOfflineTranscript(room, "CLOSED");
       const closeBackupPath = `backups/DealShield_${room.id}_CLOSED_${Date.now()}.html`;
-      await supabase.storage.from("deal files").upload(closeBackupPath, blob, { contentType: "text/html", upsert: true });
+      await supabase.storage.from("Deal Files").upload(closeBackupPath, blob, { contentType: "text/html", upsert: true });
     }
 
     const { error } = await supabase.from("deals").update({ status: nextStatus }).eq("id", room.id);
@@ -279,7 +279,7 @@ export default function AdminCommandCenter() {
 
       const backupPath = `backups/DealShield_${room.id}_DELETED_${Date.now()}.html`;
       const { error: uploadErr } = await supabase.storage
-        .from("deal files")
+        .from("Deal Files")
         .upload(backupPath, blob, { contentType: "text/html", upsert: true });
 
       if (uploadErr) {
