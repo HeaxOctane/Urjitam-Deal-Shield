@@ -137,7 +137,7 @@ export default function AdminCommandCenter() {
     setTimeout(() => setCopiedId(""), 2000);
   };
 
-  const downloadOfflineTranscript = (room) => {
+  const buildTranscriptHtml = (room) => {
     const msgs = [...(messagesByDeal[room.id] || [])].reverse();
     const rowsHtml = msgs.map((m) => `
       <div style="border-bottom:1px solid #e2e8f0;padding:10px 0;">
@@ -147,34 +147,33 @@ export default function AdminCommandCenter() {
       </div>
     `).join("");
 
-    const htmlDoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Deal Shield Record - ${room.id}</title></head>
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Deal Shield Record - ${room.id}</title></head>
       <body style="font-family:Arial,sans-serif;max-width:800px;margin:30px auto;padding:20px;color:#0f172a;">
         <h2 style="color:#1d4ed8;margin-bottom:4px;">🛡️ Urjitam Deal Shield — Official Audit Transcript</h2>
         <p style="font-size:13px;color:#475569;"><strong>Room Title:</strong> ${room.title || "Untitled"} | <strong>Room ID:</strong> ${room.id}</p>
-        <p style="font-size:13px;color:#475569;"><strong>Created:</strong> ${formatDateTime(room.created_at)} | <strong>Status:</strong> ${String(room.status || "").toUpperCase()}</p>
+        <p style="font-size:13px;color:#475569;"><strong>Created:</strong> ${formatDateTime(room.created_at)} | <strong>Backup Generated:</strong> ${formatDateTime(new Date().toISOString())}</p>
         <p style="font-size:13px;color:#475569;"><strong>Party A:</strong> ${room.customer_name || ""} (${room.customer_email || ""}) | <strong>Party B:</strong> ${room.party_b_name || ""} (${room.party_b_email || ""})</p>
         <hr style="margin:18px 0;border:none;border-top:2px solid #1d4ed8;" />
         ${rowsHtml || "<p>No messages recorded in this room.</p>"}
       </body></html>`;
+  };
 
+  const downloadOfflineTranscript = (room) => {
+    const htmlDoc = buildTranscriptHtml(room);
     const blob = new Blob([htmlDoc], { type: "text/html" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `DealShield_${room.id}_Transcript.html`;
+    a.download = `DealShield_${room.id}_Backup.html`;
     a.click();
   };
 
   const changeRoomStatus = async (room, nextStatus) => {
     const labels = {
-      active: "ACTIVATE / REOPEN",
+      active: "ACTIVATE / RESTORE",
       closed: "CLOSE & LOCK",
-      archived: "ARCHIVE (Hide from active list & download backup)"
+      archived: "ARCHIVE (Move to Archived Vault)"
     };
     if (!window.confirm(`Are you sure you want to ${labels[nextStatus]} "${room.title || room.id}"?`)) return;
-
-    if (nextStatus === "archived") {
-      downloadOfflineTranscript(room);
-    }
 
     setBusyRoomId(room.id);
     const { error } = await supabase.from("deals").update({ status: nextStatus }).eq("id", room.id);
@@ -193,6 +192,44 @@ export default function AdminCommandCenter() {
     });
 
     await loadAllRooms();
+    setBusyRoomId("");
+  };
+
+  const deleteRoomWithAutoBackup = async (room) => {
+    if (!window.confirm(`PERMANENT DELETE "${room.title || room.id}"?\n\nAn automatic backup will be saved to Supabase Storage (Deal Files/backups/) AND downloaded to your device before deleting.`)) return;
+
+    setBusyRoomId(room.id);
+    try {
+      const htmlDoc = buildTranscriptHtml(room);
+      const blob = new Blob([htmlDoc], { type: "text/html" });
+
+      const backupPath = `backups/DealShield_${room.id}_${Date.now()}.html`;
+      const { error: uploadErr } = await supabase.storage
+        .from("Deal Files")
+        .upload(backupPath, blob, { contentType: "text/html", upsert: true });
+
+      if (uploadErr) {
+        alert("Cloud backup failed, deletion cancelled for safety: " + uploadErr.message);
+        setBusyRoomId("");
+        return;
+      }
+
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `DealShield_${room.id}_Backup.html`;
+      a.click();
+
+      await supabase.from("messages").delete().eq("deal_id", room.id);
+      const { error: delErr } = await supabase.from("deals").delete().eq("id", room.id);
+      if (delErr) {
+        alert("Backup saved, but room delete failed: " + delErr.message);
+      } else {
+        alert(`✓ Automatic backup saved to Supabase Storage (${backupPath}) & downloaded locally. Room deleted.`);
+        await loadAllRooms();
+      }
+    } catch (err) {
+      alert("Backup/Delete error: " + err.message);
+    }
     setBusyRoomId("");
   };
   const enrichedDeals = deals.map((deal) => {
@@ -335,7 +372,7 @@ export default function AdminCommandCenter() {
             </span>
             <h1 style={{ fontSize: 22, fontWeight: 800, marginTop: 4 }}>All Deal Rooms &amp; Priority Support Queue</h1>
             <p style={{ fontSize: 12, color: "#dbeafe", marginTop: 4 }}>
-              Admin: <strong>{userEmail}</strong> • Active/Live: <strong>{nonArchivedDeals.length}</strong> • Priority Alerts: <strong>{priorityCount}</strong> • Archived: <strong>{archivedDeals.length}</strong>
+              Admin: <strong>{userEmail}</strong> • Live Rooms: <strong>{nonArchivedDeals.length}</strong> • Priority Alerts: <strong>{priorityCount}</strong> • Archived Vault: <strong>{archivedDeals.length}</strong>
             </p>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
@@ -358,8 +395,8 @@ export default function AdminCommandCenter() {
             <button onClick={() => setFilterTab("inactive")} className={`adm-tab ${filterTab === "inactive" ? "active" : ""}`}>
               Inactive 48h+
             </button>
-            <button onClick={() => setFilterTab("archived")} className={`adm-tab ${filterTab === "archived" ? "active" : ""}`}>
-              🗄️ Archived / Recover ({archivedDeals.length})
+            <button onClick={() => setFilterTab("archived")} className={`adm-tab ${filterTab === "archived" ? "active" : ""}`} style={{ borderColor: "#38bdf8", color: "#bae6fd" }}>
+              🗄️ Archived Vault ({archivedDeals.length})
             </button>
           </div>
 
@@ -378,7 +415,6 @@ export default function AdminCommandCenter() {
               No rooms match this filter.
             </div>
           )}
-
           {visibleDeals.map((room) => {
             const roomUrl = `/?room=${room.id}`;
             const isBusy = busyRoomId === room.id;
@@ -396,8 +432,8 @@ export default function AdminCommandCenter() {
                     <span
                       className="adm-pill"
                       style={{
-                        background: room.status === "active" ? "rgba(16,185,129,0.2)" : room.status === "archived" ? "rgba(148,163,184,0.2)" : "rgba(245,158,11,0.2)",
-                        color: room.status === "active" ? "#6ee7b7" : room.status === "archived" ? "#cbd5e1" : "#fcd34d"
+                        background: room.status === "active" ? "rgba(16,185,129,0.2)" : room.status === "archived" ? "rgba(56,189,248,0.2)" : "rgba(245,158,11,0.2)",
+                        color: room.status === "active" ? "#6ee7b7" : room.status === "archived" ? "#7dd3fc" : "#fcd34d"
                       }}
                     >
                       {String(room.status || "pending").toUpperCase()}
@@ -433,7 +469,7 @@ export default function AdminCommandCenter() {
                 </div>
 
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6, justifyContent: "flex-end" }}>
-                  <button type="button" onClick={() => downloadOfflineTranscript(room)} className="adm-btn" title="Download offline HTML transcript">
+                  <button type="button" onClick={() => downloadOfflineTranscript(room)} className="adm-btn" title="Download HTML transcript">
                     📥 Backup
                   </button>
 
@@ -450,10 +486,14 @@ export default function AdminCommandCenter() {
                   )}
 
                   {room.status !== "archived" && (
-                    <button disabled={isBusy} type="button" onClick={() => changeRoomStatus(room, "archived")} className="adm-btn adm-btn-red" title="Archive room & auto-download backup">
+                    <button disabled={isBusy} type="button" onClick={() => changeRoomStatus(room, "archived")} className="adm-btn" title="Move room to Archived Vault">
                       🗄️ Archive
                     </button>
                   )}
+
+                  <button disabled={isBusy} type="button" onClick={() => deleteRoomWithAutoBackup(room)} className="adm-btn adm-btn-red" title="Auto-backup to cloud & delete room">
+                    🗑️ Delete
+                  </button>
 
                   <button type="button" onClick={() => copyLink(room.id)} className="adm-btn">
                     {copiedId === room.id ? "✓ Copied" : "🔗 Link"}
