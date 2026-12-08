@@ -46,6 +46,7 @@ export default function AdminCommandCenter() {
   const [filterTab, setFilterTab] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedId, setCopiedId] = useState("");
+  const [busyRoomId, setBusyRoomId] = useState("");
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const code = params.get("code");
@@ -89,9 +90,9 @@ export default function AdminCommandCenter() {
 
     const { data: msgsData } = await supabase
       .from("messages")
-      .select("id, deal_id, sender_name, sender_role, sender_email, content, file_name, created_at")
+      .select("id, deal_id, sender_name, sender_role, sender_email, content, file_name, file_url, created_at")
       .order("created_at", { ascending: false })
-      .limit(1000);
+      .limit(1500);
 
     const grouped = {};
     (msgsData || []).forEach((m) => {
@@ -136,6 +137,64 @@ export default function AdminCommandCenter() {
     setTimeout(() => setCopiedId(""), 2000);
   };
 
+  const downloadOfflineTranscript = (room) => {
+    const msgs = [...(messagesByDeal[room.id] || [])].reverse();
+    const rowsHtml = msgs.map((m) => `
+      <div style="border-bottom:1px solid #e2e8f0;padding:10px 0;">
+        <div style="font-size:12px;color:#475569;"><strong>${m.sender_name || "User"}</strong> (${m.sender_role}) • ${formatDateTime(m.created_at)}</div>
+        <div style="font-size:14px;color:#0f172a;margin-top:4px;white-space:pre-wrap;">${m.content || ""}</div>
+        ${m.file_name ? `<div style="font-size:12px;color:#2563eb;margin-top:4px;">📎 Attachment: ${m.file_name} (${m.file_url || ""})</div>` : ""}
+      </div>
+    `).join("");
+
+    const htmlDoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Deal Shield Record - ${room.id}</title></head>
+      <body style="font-family:Arial,sans-serif;max-width:800px;margin:30px auto;padding:20px;color:#0f172a;">
+        <h2 style="color:#1d4ed8;margin-bottom:4px;">🛡️ Urjitam Deal Shield — Official Audit Transcript</h2>
+        <p style="font-size:13px;color:#475569;"><strong>Room Title:</strong> ${room.title || "Untitled"} | <strong>Room ID:</strong> ${room.id}</p>
+        <p style="font-size:13px;color:#475569;"><strong>Created:</strong> ${formatDateTime(room.created_at)} | <strong>Status:</strong> ${String(room.status || "").toUpperCase()}</p>
+        <p style="font-size:13px;color:#475569;"><strong>Party A:</strong> ${room.customer_name || ""} (${room.customer_email || ""}) | <strong>Party B:</strong> ${room.party_b_name || ""} (${room.party_b_email || ""})</p>
+        <hr style="margin:18px 0;border:none;border-top:2px solid #1d4ed8;" />
+        ${rowsHtml || "<p>No messages recorded in this room.</p>"}
+      </body></html>`;
+
+    const blob = new Blob([htmlDoc], { type: "text/html" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `DealShield_${room.id}_Transcript.html`;
+    a.click();
+  };
+
+  const changeRoomStatus = async (room, nextStatus) => {
+    const labels = {
+      active: "ACTIVATE / REOPEN",
+      closed: "CLOSE & LOCK",
+      archived: "ARCHIVE (Hide from active list & download backup)"
+    };
+    if (!window.confirm(`Are you sure you want to ${labels[nextStatus]} "${room.title || room.id}"?`)) return;
+
+    if (nextStatus === "archived") {
+      downloadOfflineTranscript(room);
+    }
+
+    setBusyRoomId(room.id);
+    const { error } = await supabase.from("deals").update({ status: nextStatus }).eq("id", room.id);
+    if (error) {
+      alert("Error updating room: " + error.message);
+      setBusyRoomId("");
+      return;
+    }
+
+    await supabase.from("messages").insert({
+      deal_id: room.id,
+      sender_role: "System",
+      sender_name: "Deal Shield Admin",
+      sender_email: userEmail,
+      content: `🛡️ Room status set to ${nextStatus.toUpperCase()} by Urjitam Admin (${userEmail}).`
+    });
+
+    await loadAllRooms();
+    setBusyRoomId("");
+  };
   const enrichedDeals = deals.map((deal) => {
     const roomMsgs = messagesByDeal[deal.id] || [];
     const latestMsg = roomMsgs[0] || null;
@@ -146,14 +205,16 @@ export default function AdminCommandCenter() {
     let attentionReason = "";
     let attentionSender = "";
 
-    for (const m of roomMsgs) {
-      if (m.sender_role === "Admin") break;
-      const txt = String(m.content || "");
-      if (txt.includes("[SUPPORT REQUEST]") || /@urjitam_admin|@admin/i.test(txt)) {
-        needsAdminAttention = true;
-        attentionReason = txt.includes("[SUPPORT REQUEST]") ? "🚨 Support Request" : "🔔 Mentioned @Admin";
-        attentionSender = m.sender_name || m.sender_email || "Participant";
-        break;
+    if (deal.status !== "archived") {
+      for (const m of roomMsgs) {
+        if (m.sender_role === "Admin") break;
+        const txt = String(m.content || "");
+        if (txt.includes("[SUPPORT REQUEST]") || /@urjitam_admin|@admin/i.test(txt)) {
+          needsAdminAttention = true;
+          attentionReason = txt.includes("[SUPPORT REQUEST]") ? "🚨 Support Request" : "🔔 Mentioned @Admin";
+          attentionSender = m.sender_name || m.sender_email || "Participant";
+          break;
+        }
       }
     }
 
@@ -174,9 +235,13 @@ export default function AdminCommandCenter() {
     return new Date(b.lastActivityIso).getTime() - new Date(a.lastActivityIso).getTime();
   });
 
-  const priorityCount = enrichedDeals.filter((d) => d.needsAdminAttention).length;
+  const nonArchivedDeals = enrichedDeals.filter((d) => d.status !== "archived");
+  const archivedDeals = enrichedDeals.filter((d) => d.status === "archived");
+  const priorityCount = nonArchivedDeals.filter((d) => d.needsAdminAttention).length;
 
   const visibleDeals = enrichedDeals.filter((d) => {
+    if (filterTab === "archived") return d.status === "archived";
+    if (d.status === "archived") return false;
     if (filterTab === "priority" && !d.needsAdminAttention) return false;
     if (filterTab === "active" && d.status !== "active") return false;
     if (filterTab === "inactive" && !d.inactivity.isStale) return false;
@@ -188,10 +253,11 @@ export default function AdminCommandCenter() {
     }
     return true;
   });
+
   const ADMIN_STYLES = `
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { background: #060e21; color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    .adm-wrap { max-width: 1120px; margin: 0 auto; padding: 24px 16px 60px; }
+    .adm-wrap { max-width: 1160px; margin: 0 auto; padding: 24px 16px 60px; }
     .adm-topbar { background: linear-gradient(135deg, #0b2254 0%, #1d4ed8 70%, #0284c7 100%); border-radius: 18px; padding: 22px 26px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; box-shadow: 0 18px 45px rgba(2, 8, 23, 0.7); margin-bottom: 20px; }
     .adm-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
     .adm-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -200,16 +266,22 @@ export default function AdminCommandCenter() {
     .adm-search { background: #0a162e; border: 1px solid #234275; color: #f8fafc; padding: 9px 14px; border-radius: 10px; font-size: 13px; min-width: 260px; outline: none; }
     .adm-search:focus { border-color: #38bdf8; }
     .adm-list { display: flex; flex-direction: column; gap: 12px; }
-    .adm-row { background: #0b1833; border: 1px solid #1e3a6e; border-radius: 16px; padding: 16px 20px; display: grid; grid-template-columns: 1.5fr 1.6fr 1fr; gap: 16px; align-items: center; transition: border-color 0.2s; }
+    .adm-row { background: #0b1833; border: 1px solid #1e3a6e; border-radius: 16px; padding: 16px 20px; display: grid; grid-template-columns: 1.45fr 1.5fr 1.25fr; gap: 16px; align-items: center; transition: border-color 0.2s; }
     .adm-row:hover { border-color: #38bdf8; }
     .adm-row.priority { background: linear-gradient(90deg, rgba(220, 38, 38, 0.18) 0%, #0e1f42 45%); border: 1.5px solid #f87171; box-shadow: 0 0 24px rgba(239, 68, 68, 0.22); }
-    @media (max-width: 820px) { .adm-row { grid-template-columns: 1fr; } }
+    @media (max-width: 900px) { .adm-row { grid-template-columns: 1fr; } }
     .adm-pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
-    .adm-btn { background: #163163; border: 1px solid #2d5599; color: #e0f2fe; padding: 7px 12px; border-radius: 9px; font-size: 12px; font-weight: 600; text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+    .adm-btn { background: #163163; border: 1px solid #2d5599; color: #e0f2fe; padding: 7px 11px; border-radius: 9px; font-size: 12px; font-weight: 600; text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
     .adm-btn:hover { background: #2563eb; border-color: #60a5fa; color: #fff; }
+    .adm-btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .adm-btn-primary { background: #2563eb; border-color: #60a5fa; color: #fff; }
+    .adm-btn-green { background: rgba(16, 185, 129, 0.18); border-color: rgba(52, 211, 153, 0.45); color: #6ee7b7; }
+    .adm-btn-green:hover { background: #059669; color: #fff; }
+    .adm-btn-amber { background: rgba(245, 158, 11, 0.18); border-color: rgba(251, 191, 36, 0.45); color: #fcd34d; }
+    .adm-btn-amber:hover { background: #d97706; color: #fff; }
+    .adm-btn-red { background: rgba(239, 68, 68, 0.18); border-color: rgba(248, 113, 113, 0.45); color: #fca5a5; }
+    .adm-btn-red:hover { background: #dc2626; color: #fff; }
   `;
-
   if (authLoading) {
     return (
       <div style={{ minHeight: "100vh", background: "#060e21", color: "#93c5fd", display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -251,6 +323,7 @@ export default function AdminCommandCenter() {
       </div>
     );
   }
+
   return (
     <>
       <style>{ADMIN_STYLES}</style>
@@ -262,7 +335,7 @@ export default function AdminCommandCenter() {
             </span>
             <h1 style={{ fontSize: 22, fontWeight: 800, marginTop: 4 }}>All Deal Rooms &amp; Priority Support Queue</h1>
             <p style={{ fontSize: 12, color: "#dbeafe", marginTop: 4 }}>
-              Logged in as <strong>{userEmail}</strong> • Total Rooms: <strong>{deals.length}</strong> • Priority Alerts: <strong>{priorityCount}</strong>
+              Admin: <strong>{userEmail}</strong> • Active/Live: <strong>{nonArchivedDeals.length}</strong> • Priority Alerts: <strong>{priorityCount}</strong> • Archived: <strong>{archivedDeals.length}</strong>
             </p>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
@@ -274,7 +347,7 @@ export default function AdminCommandCenter() {
         <div className="adm-controls">
           <div className="adm-tabs">
             <button onClick={() => setFilterTab("all")} className={`adm-tab ${filterTab === "all" ? "active" : ""}`}>
-              All Rooms ({deals.length})
+              All Rooms ({nonArchivedDeals.length})
             </button>
             <button onClick={() => setFilterTab("priority")} className={`adm-tab ${filterTab === "priority" ? "active" : ""}`} style={priorityCount > 0 ? { borderColor: "#f87171", color: "#fca5a5" } : {}}>
               🚨 Priority / @Mentions ({priorityCount})
@@ -284,6 +357,9 @@ export default function AdminCommandCenter() {
             </button>
             <button onClick={() => setFilterTab("inactive")} className={`adm-tab ${filterTab === "inactive" ? "active" : ""}`}>
               Inactive 48h+
+            </button>
+            <button onClick={() => setFilterTab("archived")} className={`adm-tab ${filterTab === "archived" ? "active" : ""}`}>
+              🗄️ Archived / Recover ({archivedDeals.length})
             </button>
           </div>
 
@@ -305,6 +381,7 @@ export default function AdminCommandCenter() {
 
           {visibleDeals.map((room) => {
             const roomUrl = `/?room=${room.id}`;
+            const isBusy = busyRoomId === room.id;
             const previewText = room.latestMsg
               ? `${room.latestMsg.sender_name}: ${room.latestMsg.content || (room.latestMsg.file_name ? `📎 ${room.latestMsg.file_name}` : "Attachment")}`
               : "No messages sent yet.";
@@ -319,8 +396,8 @@ export default function AdminCommandCenter() {
                     <span
                       className="adm-pill"
                       style={{
-                        background: room.status === "active" ? "rgba(16,185,129,0.2)" : "rgba(245,158,11,0.2)",
-                        color: room.status === "active" ? "#6ee7b7" : "#fcd34d"
+                        background: room.status === "active" ? "rgba(16,185,129,0.2)" : room.status === "archived" ? "rgba(148,163,184,0.2)" : "rgba(245,158,11,0.2)",
+                        color: room.status === "active" ? "#6ee7b7" : room.status === "archived" ? "#cbd5e1" : "#fcd34d"
                       }}
                     >
                       {String(room.status || "pending").toUpperCase()}
@@ -355,12 +432,35 @@ export default function AdminCommandCenter() {
                   </p>
                 </div>
 
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
-                  <button type="button" onClick={() => copyLink(room.id)} className="adm-btn">
-                    {copiedId === room.id ? "✓ Link Copied" : "🔗 Copy Link"}
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, justifyContent: "flex-end" }}>
+                  <button type="button" onClick={() => downloadOfflineTranscript(room)} className="adm-btn" title="Download offline HTML transcript">
+                    📥 Backup
                   </button>
+
+                  {room.status !== "active" && (
+                    <button disabled={isBusy} type="button" onClick={() => changeRoomStatus(room, "active")} className="adm-btn adm-btn-green">
+                      {room.status === "archived" ? "♻️ Restore" : "✓ Activate"}
+                    </button>
+                  )}
+
+                  {room.status === "active" && (
+                    <button disabled={isBusy} type="button" onClick={() => changeRoomStatus(room, "closed")} className="adm-btn adm-btn-amber">
+                      🔒 Close
+                    </button>
+                  )}
+
+                  {room.status !== "archived" && (
+                    <button disabled={isBusy} type="button" onClick={() => changeRoomStatus(room, "archived")} className="adm-btn adm-btn-red" title="Archive room & auto-download backup">
+                      🗄️ Archive
+                    </button>
+                  )}
+
+                  <button type="button" onClick={() => copyLink(room.id)} className="adm-btn">
+                    {copiedId === room.id ? "✓ Copied" : "🔗 Link"}
+                  </button>
+
                   <a href={roomUrl} target="_blank" rel="noreferrer" className="adm-btn adm-btn-primary">
-                    Open Room →
+                    Open →
                   </a>
                 </div>
               </div>
