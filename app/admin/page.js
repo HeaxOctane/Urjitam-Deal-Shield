@@ -59,6 +59,7 @@ export default function AdminCommandCenter() {
   const [linkSent, setLinkSent] = useState(false);
   const [sending, setSending] = useState(false);
 
+  const [theme, setTheme] = useState("dark");
   const [deals, setDeals] = useState([]);
   const [messagesByDeal, setMessagesByDeal] = useState({});
   const [filterTab, setFilterTab] = useState("all");
@@ -67,6 +68,31 @@ export default function AdminCommandCenter() {
   const [busyRoomId, setBusyRoomId] = useState("");
   const [deleteModalRoom, setDeleteModalRoom] = useState(null);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
+
+  useEffect(() => {
+    const saved = localStorage.getItem("ds_theme_mode");
+    if (saved === "light" || saved === "dark") {
+      setTheme(saved);
+    } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
+      setTheme("light");
+    } else {
+      setTheme("dark");
+    }
+
+    const mq = window.matchMedia("(prefers-color-scheme: light)");
+    const handleSystemTheme = (e) => {
+      if (!localStorage.getItem("ds_theme_mode")) {
+        setTheme(e.matches ? "light" : "dark");
+      }
+    };
+    mq.addEventListener?.("change", handleSystemTheme);
+    return () => mq.removeEventListener?.("change", handleSystemTheme);
+  }, []);
+
+  const toggleThemeMode = (nextMode) => {
+    setTheme(nextMode);
+    localStorage.setItem("ds_theme_mode", nextMode);
+  };
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -136,6 +162,7 @@ export default function AdminCommandCenter() {
 
     return () => supabase.removeChannel(channel);
   }, [isAdmin]);
+
   const sendAdminLogin = async (e) => {
     e.preventDefault();
     const target = loginInput.trim().toLowerCase();
@@ -281,6 +308,7 @@ export default function AdminCommandCenter() {
     }
     setBusyRoomId("");
   };
+
   const enrichedDeals = deals.map((deal) => {
     const roomMsgs = messagesByDeal[deal.id] || [];
     const visibleMsgs = roomMsgs.filter((m) => {
@@ -437,41 +465,44 @@ export default function AdminCommandCenter() {
     a.download = `DealShield_${filterTab.toUpperCase()}_Report_${Date.now()}.csv`;
     a.click();
   };
+
+  const isLight = theme === "light";
+
   const ADMIN_STYLES = `
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background: #060e21; color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: ${isLight ? "#f1f5f9" : "#060e21"}; color: ${isLight ? "#0f172a" : "#f1f5f9"}; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     .adm-wrap { max-width: 1180px; margin: 0 auto; padding: 24px 16px 60px; }
-    .adm-topbar { background: linear-gradient(135deg, #0b2254 0%, #1d4ed8 70%, #0284c7 100%); border-radius: 18px; padding: 22px 26px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; box-shadow: 0 18px 45px rgba(2, 8, 23, 0.7); margin-bottom: 20px; }
+    .adm-topbar { background: ${isLight ? "linear-gradient(135deg, #1e3a8a 0%, #2563eb 70%, #0284c7 100%)" : "linear-gradient(135deg, #0b2254 0%, #1d4ed8 70%, #0284c7 100%)"}; color: #ffffff; border-radius: 18px; padding: 22px 26px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; box-shadow: ${isLight ? "0 14px 32px rgba(30, 58, 138, 0.18)" : "0 18px 45px rgba(2, 8, 23, 0.7)"}; margin-bottom: 20px; }
     .adm-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
     .adm-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
-    .adm-tab { background: #0d1d3d; border: 1px solid #234275; color: #cbd5e1; padding: 8px 13px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
-    .adm-tab.active { background: #2563eb; border-color: #60a5fa; color: #ffffff; }
+    .adm-tab { background: ${isLight ? "#ffffff" : "#0d1d3d"}; border: 1px solid ${isLight ? "#cbd5e1" : "#234275"}; color: ${isLight ? "#334155" : "#cbd5e1"}; padding: 8px 13px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .adm-tab.active { background: #2563eb; border-color: #3b82f6; color: #ffffff; }
     .adm-search-box { position: relative; display: flex; align-items: center; flex: 1; min-width: 260px; max-width: 420px; }
-    .adm-search { width: 100%; background: #0a162e; border: 1.5px solid #2d5599; color: #f8fafc; padding: 10px 36px 10px 14px; border-radius: 10px; font-size: 13px; outline: none; }
-    .adm-search:focus { border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18); }
-    .adm-clear-btn { position: absolute; right: 10px; background: none; border: none; color: #94a3b8; font-size: 15px; cursor: pointer; }
+    .adm-search { width: 100%; background: ${isLight ? "#ffffff" : "#0a162e"}; border: 1.5px solid ${isLight ? "#cbd5e1" : "#2d5599"}; color: ${isLight ? "#0f172a" : "#f8fafc"}; padding: 10px 36px 10px 14px; border-radius: 10px; font-size: 13px; outline: none; }
+    .adm-search:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18); }
+    .adm-clear-btn { position: absolute; right: 10px; background: none; border: none; color: ${isLight ? "#64748b" : "#94a3b8"}; font-size: 15px; cursor: pointer; }
     .adm-list { display: flex; flex-direction: column; gap: 12px; }
-    .adm-row { background: #0b1833; border: 1px solid #1e3a6e; border-radius: 16px; padding: 16px 20px; display: grid; grid-template-columns: minmax(250px, 1.35fr) minmax(280px, 1.55fr) minmax(240px, 1.15fr); gap: 16px; align-items: center; transition: border-color 0.2s; }
-    .adm-row:hover { border-color: #38bdf8; }
-    .adm-row.priority { background: linear-gradient(90deg, rgba(220, 38, 38, 0.16) 0%, #0e1f42 45%); border: 1.5px solid #f87171; box-shadow: 0 0 24px rgba(239, 68, 68, 0.18); }
+    .adm-row { background: ${isLight ? "#ffffff" : "#0b1833"}; border: 1px solid ${isLight ? "#cbd5e1" : "#1e3a6e"}; border-radius: 16px; padding: 16px 20px; display: grid; grid-template-columns: minmax(250px, 1.35fr) minmax(280px, 1.55fr) minmax(240px, 1.15fr); gap: 16px; align-items: center; transition: border-color 0.2s; box-shadow: ${isLight ? "0 2px 8px rgba(15,23,42,0.04)" : "none"}; }
+    .adm-row:hover { border-color: #2563eb; }
+    .adm-row.priority { background: ${isLight ? "linear-gradient(90deg, rgba(254, 226, 226, 0.85) 0%, #ffffff 45%)" : "linear-gradient(90deg, rgba(220, 38, 38, 0.16) 0%, #0e1f42 45%)"}; border: 1.5px solid #ef4444; box-shadow: 0 0 24px rgba(239, 68, 68, 0.14); }
     .adm-row.ticket-expanded { grid-template-columns: 1fr; align-items: stretch; }
     @media (max-width: 960px) { .adm-row { grid-template-columns: 1fr; } }
     .adm-pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
-    .adm-btn { background: #163163; border: 1px solid #2d5599; color: #e0f2fe; padding: 7px 11px; border-radius: 9px; font-size: 12px; font-weight: 600; text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-    .adm-btn:hover { background: #2563eb; border-color: #60a5fa; color: #fff; }
+    .adm-btn { background: ${isLight ? "#f1f5f9" : "#163163"}; border: 1px solid ${isLight ? "#cbd5e1" : "#2d5599"}; color: ${isLight ? "#1e293b" : "#e0f2fe"}; padding: 7px 11px; border-radius: 9px; font-size: 12px; font-weight: 600; text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+    .adm-btn:hover { background: #2563eb; border-color: #3b82f6; color: #fff; }
     .adm-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .adm-btn-primary { background: #2563eb; border-color: #60a5fa; color: #fff; }
-    .adm-btn-green { background: rgba(16, 185, 129, 0.18); border-color: rgba(52, 211, 153, 0.45); color: #6ee7b7; }
+    .adm-btn-primary { background: #2563eb; border-color: #3b82f6; color: #fff; }
+    .adm-btn-green { background: ${isLight ? "#dcfce7" : "rgba(16, 185, 129, 0.18)"}; border-color: ${isLight ? "#86efac" : "rgba(52, 211, 153, 0.45)"}; color: ${isLight ? "#15803d" : "#6ee7b7"}; }
     .adm-btn-green:hover { background: #059669; color: #fff; }
-    .adm-btn-amber { background: rgba(245, 158, 11, 0.18); border-color: rgba(251, 191, 36, 0.45); color: #fcd34d; }
+    .adm-btn-amber { background: ${isLight ? "#fef3c7" : "rgba(245, 158, 11, 0.18)"}; border-color: ${isLight ? "#fcd34d" : "rgba(251, 191, 36, 0.45)"}; color: ${isLight ? "#b45309" : "#fcd34d"}; }
     .adm-btn-amber:hover { background: #d97706; color: #fff; }
-    .adm-btn-red { background: rgba(239, 68, 68, 0.18); border-color: rgba(248, 113, 113, 0.45); color: #fca5a5; }
+    .adm-btn-red { background: ${isLight ? "#fee2e2" : "rgba(239, 68, 68, 0.18)"}; border-color: ${isLight ? "#fca5a5" : "rgba(248, 113, 113, 0.45)"}; color: ${isLight ? "#b91c1c" : "#fca5a5"}; }
     .adm-btn-red:hover { background: #dc2626; color: #fff; }
   `;
 
   if (authLoading) {
     return (
-      <div style={{ minHeight: "100vh", background: "#060e21", color: "#93c5fd", display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div style={{ minHeight: "100vh", background: isLight ? "#f1f5f9" : "#060e21", color: isLight ? "#1d4ed8" : "#93c5fd", display: "flex", alignItems: "center", justifyContent: "center" }}>
         Loading Admin Console...
       </div>
     );
@@ -482,11 +513,16 @@ export default function AdminCommandCenter() {
       <>
         <style>{ADMIN_STYLES}</style>
         <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
-          <div style={{ width: "100%", maxWidth: 400, background: "#0b1833", border: "1px solid #234275", borderRadius: 18, padding: 28 }}>
-            <h2 style={{ fontSize: 19, marginBottom: 8 }}>🛡️ Urjitam Admin Command Center</h2>
-            <p style={{ fontSize: 13, color: "#93c5fd", marginBottom: 18 }}>Sign in with an authorized Urjitam Admin email.</p>
+          <div style={{ width: "100%", maxWidth: 400, background: isLight ? "#ffffff" : "#0b1833", border: `1px solid ${isLight ? "#cbd5e1" : "#234275"}`, borderRadius: 18, padding: 28 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+              <h2 style={{ fontSize: 18 }}>🛡️ Urjitam Admin</h2>
+              <button type="button" onClick={() => toggleThemeMode(isLight ? "dark" : "light")} className="adm-btn">
+                {isLight ? "🌙 Dark" : "☀️ Light"}
+              </button>
+            </div>
+            <p style={{ fontSize: 13, color: isLight ? "#475569" : "#93c5fd", marginBottom: 18 }}>Sign in with an authorized Urjitam Admin email.</p>
             {linkSent ? (
-              <p style={{ fontSize: 13, color: "#6ee7b7" }}>✓ Verification link sent to <strong>{loginInput}</strong>. Click it to open the Admin Console.</p>
+              <p style={{ fontSize: 13, color: isLight ? "#15803d" : "#6ee7b7" }}>✓ Verification link sent to <strong>{loginInput}</strong>. Click it to open the Admin Console.</p>
             ) : (
               <form onSubmit={sendAdminLogin} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                 <input type="email" required value={loginInput} onChange={(e) => setLoginInput(e.target.value)} placeholder="Admin email address..." className="adm-search" />
@@ -503,13 +539,14 @@ export default function AdminCommandCenter() {
 
   if (!isAdmin) {
     return (
-      <div style={{ minHeight: "100vh", background: "#060e21", color: "#f87171", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12 }}>
+      <div style={{ minHeight: "100vh", background: isLight ? "#f1f5f9" : "#060e21", color: "#ef4444", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12 }}>
         <h3>Access Restricted</h3>
-        <p style={{ color: "#94a3b8", fontSize: 13 }}>{userEmail} is not listed as a Deal Shield Admin.</p>
+        <p style={{ color: isLight ? "#475569" : "#94a3b8", fontSize: 13 }}>{userEmail} is not listed as a Deal Shield Admin.</p>
         <button onClick={() => supabase.auth.signOut()} style={{ padding: "8px 14px", borderRadius: 8, cursor: "pointer" }}>Sign Out</button>
       </div>
     );
   }
+
   return (
     <>
       <style>{ADMIN_STYLES}</style>
@@ -524,7 +561,42 @@ export default function AdminCommandCenter() {
               Admin: <strong>{userEmail}</strong> • Active: <strong>{activeDealsCount}</strong> • Open Tickets: <strong>{priorityCount}</strong> • Resolved: <strong>{resolvedTicketsCount}</strong> • Inactive 48h+: <strong>{inactiveDealsCount}</strong> • Archived: <strong>{archivedDeals.length}</strong>
             </p>
           </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+            <div style={{ display: "inline-flex", background: "rgba(0,0,0,0.22)", borderRadius: 10, padding: 3, border: "1px solid rgba(255,255,255,0.2)" }}>
+              <button
+                type="button"
+                onClick={() => toggleThemeMode("light")}
+                style={{
+                  background: isLight ? "#ffffff" : "transparent",
+                  color: isLight ? "#1e3a8a" : "#e0f2fe",
+                  border: "none",
+                  borderRadius: 7,
+                  padding: "5px 10px",
+                  fontSize: 11,
+                  fontWeight: 700,
+                  cursor: "pointer"
+                }}
+              >
+                ☀️ Light
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleThemeMode("dark")}
+                style={{
+                  background: !isLight ? "#0f172a" : "transparent",
+                  color: !isLight ? "#38bdf8" : "#ffffff",
+                  border: "none",
+                  borderRadius: 7,
+                  padding: "5px 10px",
+                  fontSize: 11,
+                  fontWeight: 700,
+                  cursor: "pointer"
+                }}
+              >
+                🌙 Dark
+              </button>
+            </div>
+
             <button onClick={exportVisibleDealsCsv} className="adm-btn adm-btn-green" title="Download current view as Excel CSV">
               📊 Export CSV ({visibleDeals.length})
             </button>
@@ -538,19 +610,19 @@ export default function AdminCommandCenter() {
             <button onClick={() => setFilterTab("all")} className={`adm-tab ${filterTab === "all" ? "active" : ""}`}>
               All Rooms ({nonArchivedDeals.length})
             </button>
-            <button onClick={() => setFilterTab("active")} className={`adm-tab ${filterTab === "active" ? "active" : ""}`} style={{ borderColor: "#34d399", color: filterTab === "active" ? "#fff" : "#6ee7b7" }}>
+            <button onClick={() => setFilterTab("active")} className={`adm-tab ${filterTab === "active" ? "active" : ""}`}>
               Active Deals ({activeDealsCount})
             </button>
-            <button onClick={() => setFilterTab("priority")} className={`adm-tab ${filterTab === "priority" ? "active" : ""}`} style={priorityCount > 0 ? { borderColor: "#f87171", color: "#fca5a5" } : {}}>
+            <button onClick={() => setFilterTab("priority")} className={`adm-tab ${filterTab === "priority" ? "active" : ""}`} style={priorityCount > 0 ? { borderColor: "#ef4444", color: filterTab === "priority" ? "#fff" : "#ef4444" } : {}}>
               🚨 Open Tickets ({priorityCount})
             </button>
-            <button onClick={() => setFilterTab("resolved")} className={`adm-tab ${filterTab === "resolved" ? "active" : ""}`} style={{ borderColor: "#10b981", color: filterTab === "resolved" ? "#fff" : "#a7f3d0" }}>
+            <button onClick={() => setFilterTab("resolved")} className={`adm-tab ${filterTab === "resolved" ? "active" : ""}`}>
               ✅ Resolved Tickets ({resolvedTicketsCount})
             </button>
-            <button onClick={() => setFilterTab("inactive")} className={`adm-tab ${filterTab === "inactive" ? "active" : ""}`} style={inactiveDealsCount > 0 ? { borderColor: "#fbbf24", color: filterTab === "inactive" ? "#fff" : "#fde68a" } : {}}>
+            <button onClick={() => setFilterTab("inactive")} className={`adm-tab ${filterTab === "inactive" ? "active" : ""}`}>
               ⏱ Inactive 48h+ ({inactiveDealsCount})
             </button>
-            <button onClick={() => setFilterTab("archived")} className={`adm-tab ${filterTab === "archived" ? "active" : ""}`} style={{ borderColor: "#38bdf8", color: "#bae6fd" }}>
+            <button onClick={() => setFilterTab("archived")} className={`adm-tab ${filterTab === "archived" ? "active" : ""}`}>
               🗄️ Archived Vault ({archivedDeals.length})
             </button>
           </div>
@@ -573,10 +645,11 @@ export default function AdminCommandCenter() {
 
         <div className="adm-list">
           {visibleDeals.length === 0 && (
-            <div style={{ textAlign: "center", padding: 40, color: "#94a3b8", background: "#0b1833", borderRadius: 16 }}>
+            <div style={{ textAlign: "center", padding: 40, color: isLight ? "#64748b" : "#94a3b8", background: isLight ? "#ffffff" : "#0b1833", border: `1px solid ${isLight ? "#cbd5e1" : "#1e3a6e"}`, borderRadius: 16 }}>
               No rooms match your search or filter.
             </div>
           )}
+
           {visibleDeals.map((room) => {
             const roomUrl = `/?room=${room.id}`;
             const isBusy = busyRoomId === room.id;
@@ -598,14 +671,22 @@ export default function AdminCommandCenter() {
               >
                 <div style={{ minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
-                    <span style={{ fontSize: 15, fontWeight: 800, color: "#ffffff", fontFamily: "monospace" }}>
+                    <span style={{ fontSize: 15, fontWeight: 800, color: isLight ? "#0f172a" : "#ffffff", fontFamily: "monospace" }}>
                       {room.id}
                     </span>
                     <span
                       className="adm-pill"
                       style={{
-                        background: room.status === "active" ? "rgba(16,185,129,0.2)" : room.status === "archived" ? "rgba(56,189,248,0.2)" : "rgba(245,158,11,0.2)",
-                        color: room.status === "active" ? "#6ee7b7" : room.status === "archived" ? "#7dd3fc" : "#fcd34d"
+                        background: room.status === "active"
+                          ? (isLight ? "#dcfce7" : "rgba(16,185,129,0.2)")
+                          : room.status === "archived"
+                          ? (isLight ? "#e0f2fe" : "rgba(56,189,248,0.2)")
+                          : (isLight ? "#fef3c7" : "rgba(245,158,11,0.2)"),
+                        color: room.status === "active"
+                          ? (isLight ? "#15803d" : "#6ee7b7")
+                          : room.status === "archived"
+                          ? (isLight ? "#0369a1" : "#7dd3fc")
+                          : (isLight ? "#b45309" : "#fcd34d")
                       }}
                     >
                       {String(room.status || "pending").toUpperCase()}
@@ -624,51 +705,72 @@ export default function AdminCommandCenter() {
                     )}
 
                     {room.ticketStatus === "resolved" && (
-                      <span className="adm-pill" style={{ background: "rgba(16,185,129,0.25)", color: "#6ee7b7", border: "1px solid #10b981" }}>
+                      <span
+                        className="adm-pill"
+                        style={{
+                          background: isLight ? "#dcfce7" : "rgba(16,185,129,0.25)",
+                          color: isLight ? "#15803d" : "#6ee7b7",
+                          border: "1px solid #10b981"
+                        }}
+                      >
                         ✅ TICKET RESOLVED
                       </span>
                     )}
                   </div>
 
-                  <div style={{ fontSize: 11, color: "#93c5fd", marginBottom: 4 }}>
+                  <div style={{ fontSize: 11, color: isLight ? "#2563eb" : "#93c5fd", marginBottom: 4 }}>
                     <strong>Messages:</strong> {room.totalMessages} • <strong>Created:</strong> {formatDateTime(room.created_at)}
                   </div>
 
-                  <div style={{ fontSize: 11, color: "#94a3b8" }}>
+                  <div style={{ fontSize: 11, color: isLight ? "#475569" : "#94a3b8" }}>
                     <strong>Parties:</strong> {room.customer_name || "Party A"} &amp; {room.party_b_name || "Party B"}
                   </div>
                 </div>
-                <div style={{ background: "#071126", border: "1px solid #1e3a6e", borderRadius: 12, padding: "10px 14px", minWidth: 0 }}>
+
+                <div style={{ background: isLight ? "#f8fafc" : "#071126", border: `1px solid ${isLight ? "#e2e8f0" : "#1e3a6e"}`, borderRadius: 12, padding: "10px 14px", minWidth: 0 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, marginBottom: 4 }}>
-                    <span style={{ color: room.inactivity.isStale ? "#fca5a5" : "#38bdf8", fontWeight: 700 }}>
+                    <span style={{ color: room.inactivity.isStale ? "#ef4444" : (isLight ? "#0284c7" : "#38bdf8"), fontWeight: 700 }}>
                       ⏱ {room.inactivity.label}
                     </span>
-                    <span style={{ color: "#64748b" }}>
+                    <span style={{ color: isLight ? "#64748b" : "#64748b" }}>
                       {room.latestMsg ? formatDateTime(room.latestMsg.created_at) : ""}
                     </span>
                   </div>
 
                   {!isTicketView && (
-                    <p style={{ fontSize: 13, color: room.needsAdminAttention ? "#ffffff" : "#cbd5e1", fontWeight: room.needsAdminAttention ? 700 : 400, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    <p style={{ fontSize: 13, color: room.needsAdminAttention ? (isLight ? "#0f172a" : "#ffffff") : (isLight ? "#334155" : "#cbd5e1"), fontWeight: room.needsAdminAttention ? 700 : 400, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {cleanPreviewText}
                     </p>
                   )}
 
                   {isTicketView && room.ticketDetails && (
                     <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 4 }}>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, fontSize: 12, color: "#e2e8f0" }}>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, fontSize: 12, color: isLight ? "#1e293b" : "#e2e8f0" }}>
                         <span><strong>🏢 Company:</strong> {room.ticketDetails.company}</span>
                         <span><strong>🆔 Room ID:</strong> <code>{room.id}</code></span>
                         <span><strong>📧 Email:</strong> {room.ticketDetails.email}</span>
                         {room.ticketDetails.phone && <span><strong>📱 Phone:</strong> {room.ticketDetails.phone}</span>}
                       </div>
 
-                      <div style={{ fontSize: 13, color: "#ffffff", background: room.ticketStatus === "resolved" ? "rgba(16,185,129,0.14)" : "rgba(220,38,38,0.18)", border: `1px solid ${room.ticketStatus === "resolved" ? "rgba(16,185,129,0.35)" : "rgba(248,113,113,0.4)"}`, padding: "10px 12px", borderRadius: 8, whiteSpace: "pre-wrap", lineHeight: 1.45 }}>
+                      <div
+                        style={{
+                          fontSize: 13,
+                          color: isLight ? "#0f172a" : "#ffffff",
+                          background: room.ticketStatus === "resolved"
+                            ? (isLight ? "#dcfce7" : "rgba(16,185,129,0.14)")
+                            : (isLight ? "#fee2e2" : "rgba(220,38,38,0.18)"),
+                          border: `1px solid ${room.ticketStatus === "resolved" ? "rgba(16,185,129,0.45)" : "rgba(239,68,68,0.45)"}`,
+                          padding: "10px 12px",
+                          borderRadius: 8,
+                          whiteSpace: "pre-wrap",
+                          lineHeight: 1.45
+                        }}
+                      >
                         <strong>Query:</strong> {room.ticketDetails.query}
                       </div>
 
                       {room.resolvedInfo && (
-                        <div style={{ fontSize: 11, color: "#6ee7b7" }}>✅ {room.resolvedInfo}</div>
+                        <div style={{ fontSize: 11, color: isLight ? "#15803d" : "#6ee7b7", fontWeight: 600 }}>✅ {room.resolvedInfo}</div>
                       )}
 
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
@@ -702,7 +804,7 @@ export default function AdminCommandCenter() {
 
                   {isTicketView && !room.ticketDetails && (
                     <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 4 }}>
-                      <p style={{ fontSize: 13, color: "#ffffff", whiteSpace: "pre-wrap" }}>{rawPreview}</p>
+                      <p style={{ fontSize: 13, color: isLight ? "#0f172a" : "#ffffff", whiteSpace: "pre-wrap" }}>{rawPreview}</p>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                         <a href={roomUrl} target="_blank" rel="noreferrer" className="adm-btn adm-btn-primary">
                           Visit Room →
@@ -722,6 +824,7 @@ export default function AdminCommandCenter() {
                     </div>
                   )}
                 </div>
+
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6, justifyContent: isTicketView ? "flex-start" : "flex-end" }}>
                   <button type="button" onClick={() => downloadOfflineTranscript(room, "Backup")} className="adm-btn" title="Download HTML transcript">
                     📥 Backup
@@ -767,15 +870,16 @@ export default function AdminCommandCenter() {
             );
           })}
         </div>
+
         {deleteModalRoom && (
           <div style={{ position: "fixed", inset: 0, background: "rgba(2, 6, 23, 0.85)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}>
-            <div style={{ width: "100%", maxWidth: 440, background: "#0b1833", border: "1.5px solid #f87171", borderRadius: 18, padding: 24, boxShadow: "0 20px 50px rgba(0,0,0,0.8)" }}>
-              <h3 style={{ fontSize: 18, color: "#fca5a5", marginBottom: 8 }}>⚠️ Confirm Permanent Room Deletion</h3>
-              <p style={{ fontSize: 13, color: "#cbd5e1", lineHeight: 1.5, marginBottom: 12 }}>
+            <div style={{ width: "100%", maxWidth: 440, background: isLight ? "#ffffff" : "#0b1833", border: "1.5px solid #ef4444", borderRadius: 18, padding: 24, boxShadow: "0 20px 50px rgba(0,0,0,0.65)" }}>
+              <h3 style={{ fontSize: 18, color: "#ef4444", marginBottom: 8 }}>⚠️ Confirm Permanent Room Deletion</h3>
+              <p style={{ fontSize: 13, color: isLight ? "#334155" : "#cbd5e1", lineHeight: 1.5, marginBottom: 12 }}>
                 You are about to permanently delete Room <strong>{deleteModalRoom.id}</strong>.
                 An automatic HTML backup will be saved to <strong>Supabase Storage (Deal Files/backups/)</strong> and downloaded to your device first.
               </p>
-              <label style={{ display: "block", fontSize: 12, color: "#93c5fd", marginBottom: 6 }}>
+              <label style={{ display: "block", fontSize: 12, color: isLight ? "#1e3a8a" : "#93c5fd", marginBottom: 6 }}>
                 Type <strong>DELETE</strong> below to confirm:
               </label>
               <input
