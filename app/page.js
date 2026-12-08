@@ -9,6 +9,7 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const DEFAULT_OBSERVERS = ["info@urjitamgroup.com", "tohexaoctane@gmail.com"];
 const BUCKET_NAME = "Deal Files";
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function cleanName(raw, fallback) {
   if (!raw) return fallback;
@@ -25,28 +26,89 @@ function maskEmail(email) {
 function formatTime(iso) {
   if (!iso) return "";
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  let hours = d.getHours();
-  const minutes = String(d.getMinutes()).padStart(2, "0");
-  const ampm = hours >= 12 ? "PM" : "AM";
-  hours = hours % 12 || 12;
-  return `${hours}:${minutes} ${ampm}`;
+  if (isNaN(d.getTime())) return "";
+  let hrs = d.getHours();
+  const mins = d.getMinutes();
+  const ampm = hrs >= 12 ? "PM" : "AM";
+  hrs = hrs % 12;
+  if (hrs === 0) hrs = 12;
+  const minStr = mins < 10 ? "0" + mins : String(mins);
+  return hrs + ":" + minStr + " " + ampm;
+}
+
+function formatDateLabel(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  const now = new Date();
+  const todayStr = now.toDateString();
+  const yest = new Date(now.getTime() - 86400000).toDateString();
+  if (d.toDateString() === todayStr) return "Today";
+  if (d.toDateString() === yest) return "Yesterday";
+  const day = d.getDate() < 10 ? "0" + d.getDate() : String(d.getDate());
+  return day + " " + MONTHS[d.getMonth()] + " " + d.getFullYear();
 }
 
 function formatFullDate(iso) {
   if (!iso) return "";
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return String(iso);
-  return `${d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}, ${formatTime(iso)}`;
+  if (isNaN(d.getTime())) return String(iso);
+  const day = d.getDate() < 10 ? "0" + d.getDate() : String(d.getDate());
+  const datePart = day + " " + MONTHS[d.getMonth()] + " " + d.getFullYear();
+  return datePart + ", " + formatTime(iso);
 }
 
-// ================= BLOCK 2: CSS STYLES =================
+function renderMessageContent(content, isMine) {
+  if (!content) return null;
+  const tokenRegex = /(https?:\/\/[^\s]+|www\.[^\s]+|@[a-zA-Z0-9._-]+)/g;
+  const parts = String(content).split(tokenRegex);
+
+  return parts.map((part, idx) => {
+    if (!part) return null;
+    if (/^(https?:\/\/|www\.)/i.test(part)) {
+      const href = /^https?:\/\//i.test(part) ? part : "https://" + part;
+      return (
+        <a
+          key={idx}
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{
+            color: isMine ? "#e0f2fe" : "#38bdf8",
+            textDecoration: "underline",
+            fontWeight: 600,
+            wordBreak: "break-all"
+          }}
+        >
+          {part}
+        </a>
+      );
+    }
+    if (part.startsWith("@") && part.length > 1) {
+      return (
+        <span
+          key={idx}
+          style={{
+            background: isMine ? "rgba(255,255,255,0.22)" : "rgba(56,189,248,0.2)",
+            color: isMine ? "#ffffff" : "#7dd3fc",
+            fontWeight: 700,
+            padding: "1px 5px",
+            borderRadius: "6px"
+          }}
+        >
+          {part}
+        </span>
+      );
+    }
+    return <span key={idx}>{part}</span>;
+  });
+}
+
 // ================= BLOCK 2: CSS STYLES =================
 const CHAT_STYLES = `
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: #060e21; color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
 
-  /* Visitor Verification & Gate Screens (Fintech Trust-Blue) */
   .ds-center-screen { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: radial-gradient(circle at 50% 0%, #173b7a 0%, #07122b 60%, #040917 100%); }
   .ds-visitor-card { width: 100%; max-width: 440px; background: #ffffff; color: #0f172a; border-radius: 20px; overflow: hidden; box-shadow: 0 28px 70px rgba(2, 8, 23, 0.75); border: 1px solid rgba(147, 197, 253, 0.35); }
   .ds-visitor-banner { background: linear-gradient(135deg, #0b2254 0%, #1d4ed8 65%, #0284c7 100%); padding: 24px 28px; color: #ffffff; }
@@ -55,11 +117,10 @@ const CHAT_STYLES = `
   .ds-visitor-input { width: 100%; background: #f8fafc; border: 1.5px solid #cbd5e1; color: #0f172a; padding: 12px 14px; border-radius: 12px; font-size: 14px; outline: none; transition: border-color 0.2s, box-shadow 0.2s; }
   .ds-visitor-input:focus { border-color: #2563eb; background: #ffffff; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16); }
   .ds-card { width: 100%; max-width: 420px; background: #0b1730; border: 1px solid #1e3a6e; border-radius: 20px; padding: 28px; box-shadow: 0 24px 60px rgba(2, 8, 23, 0.75); }
-  .ds-btn-primary { width: 100%; background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #ffffff; border: none; padding: 13px 16px; border-radius: 12px; font-size: 14px; font-weight: 600; cursor: pointer; transition: opacity 0.2s, transform 0.1s; box-shadow: 0 8px 20px rgba(37, 99, 235, 0.32); }
+  .ds-btn-primary { width: 100%; background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #ffffff; border: none; padding: 13px 16px; border-radius: 12px; font-size: 14px; font-weight: 600; cursor: pointer; transition: opacity 0.2s; box-shadow: 0 8px 20px rgba(37, 99, 235, 0.32); }
   .ds-btn-primary:hover { opacity: 0.94; }
   .ds-btn-primary:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none; }
 
-  /* Chat Room Interface (Trust-Blue Palette) */
   .ds-input { width: 100%; background: #071126; border: 1px solid #234275; color: #f8fafc; padding: 12px 14px; border-radius: 12px; font-size: 14px; outline: none; transition: border-color 0.2s, box-shadow 0.2s; }
   .ds-input:focus { border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18); }
   .ds-shell { height: 100vh; max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; background: #0a162e; border-left: 1px solid #1d3663; border-right: 1px solid #1d3663; box-shadow: 0 0 70px rgba(2, 8, 23, 0.85); }
@@ -70,7 +131,8 @@ const CHAT_STYLES = `
   .ds-chip-green { background: rgba(37, 99, 235, 0.28); border: 1px solid rgba(96, 165, 250, 0.55); color: #bae6fd; }
   .ds-chip-amber { background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.45); color: #fde68a; }
   .ds-drawer { background: #081226; border-bottom: 1px solid #1d3663; padding: 14px 18px; }
-  .ds-feed { flex: 1; overflow-y: auto; padding: 20px 18px; display: flex; flex-direction: column; gap: 12px; background-color: #071126; background-image: radial-gradient(#162e59 1px, transparent 1px); background-size: 20px 20px; }
+  .ds-feed { flex: 1; overflow-y: auto; padding: 20px 18px; display: flex; flex-direction: column; gap: 10px; background-color: #071126; background-image: radial-gradient(#162e59 1px, transparent 1px); background-size: 20px 20px; }
+  .ds-date-pill { align-self: center; background: #0e2042; border: 1px solid #234275; color: #7dd3fc; font-size: 11px; font-weight: 600; padding: 4px 12px; border-radius: 999px; margin: 8px 0 2px; }
   .ds-msg-row { display: flex; flex-direction: column; max-width: 75%; padding: 4px; border-radius: 18px; transition: background 0.35s ease, box-shadow 0.35s ease; }
   .ds-msg-row.mine { align-self: flex-end; align-items: flex-end; }
   .ds-msg-row.theirs { align-self: flex-start; align-items: flex-start; }
@@ -82,8 +144,11 @@ const CHAT_STYLES = `
   .ds-time { display: block; font-size: 10px; opacity: 0.78; text-align: right; margin-top: 4px; letter-spacing: 0.02em; }
   .ds-quote { background: rgba(6, 14, 33, 0.45); border-left: 3px solid #38bdf8; padding: 6px 10px; border-radius: 6px; margin-bottom: 6px; font-size: 12px; cursor: pointer; transition: background 0.15s; }
   .ds-quote:hover { background: rgba(6, 14, 33, 0.7); }
-  .ds-system { align-self: center; background: rgba(19, 40, 82, 0.92); border: 1px solid #284b85; color: #bae6fd; font-size: 11px; padding: 5px 14px; border-radius: 999px; margin: 4px 0; text-align: center; }
-  .ds-footer { background: #0b1833; border-top: 1px solid #1d3663; padding: 12px 16px; }
+  .ds-system { align-self: center; background: rgba(19, 40, 82, 0.92); border: 1px solid #284b85; color: #bae6fd; font-size: 11px; padding: 6px 14px; border-radius: 999px; margin: 4px 0; text-align: center; }
+  .ds-footer { background: #0b1833; border-top: 1px solid #1d3663; padding: 12px 16px; position: relative; }
+  .ds-mention-box { position: absolute; left: 16px; right: 16px; bottom: 68px; background: #0b1f47; border: 1px solid #38bdf8; border-radius: 12px; padding: 6px; box-shadow: 0 12px 30px rgba(2, 8, 23, 0.85); z-index: 50; max-height: 190px; overflow-y: auto; }
+  .ds-mention-item { width: 100%; display: flex; align-items: center; justify-content: space-between; background: transparent; border: none; color: #f1f5f9; padding: 8px 12px; border-radius: 8px; font-size: 13px; cursor: pointer; text-align: left; }
+  .ds-mention-item:hover { background: #1d4ed8; }
   .ds-composer { display: flex; align-items: center; gap: 8px; }
   .ds-icon-btn { width: 42px; height: 42px; border-radius: 12px; background: #132852; border: 1px solid #284b85; color: #7dd3fc; font-size: 18px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; transition: background 0.15s; }
   .ds-icon-btn:hover { background: #1b3870; }
@@ -608,7 +673,6 @@ export default function ChatRoom() {
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
-// ================= BLOCK 7: SECURITY GATES & LOGIN SCREEN =================
  // ================= BLOCK 7: SECURITY GATES & LOGIN SCREEN =================
   const allowedEmails = (deal?.allowed_emails || []).map((x) => String(x).toLowerCase().trim());
   const hasRoomAccess =
@@ -807,9 +871,9 @@ export default function ChatRoom() {
             )}
           </div>
         )}
-// ================= BLOCK 9: ADMIN CONSOLE, MEMBERS & FILES DRAWERS =================
+        {/* ================= BLOCK 9: ADMIN CONSOLE, MEMBERS & FILES DRAWERS ================= */}
         {isTeamAdmin && showAdminConsole && (
-          <div className="ds-drawer" style={{ borderBottomColor: "#b45309", background: "#0c1322" }}>
+          <div className="ds-drawer" style={{ borderBottomColor: "#b45309", background: "#08142b" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
               <span style={{ fontSize: "12px", fontWeight: 700, textTransform: "uppercase", color: "#fbbf24" }}>
                 🛡️ Urjitam Team Admin Console
@@ -817,7 +881,7 @@ export default function ChatRoom() {
               <button type="button" onClick={() => setShowAdminConsole(false)} style={{ background: "none", border: "none", color: "#94a3b8", cursor: "pointer", fontSize: "12px" }}>✕ Close</button>
             </div>
 
-            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px", marginBottom: "14px", paddingBottom: "12px", borderBottom: "1px solid #1e293b" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px", marginBottom: "14px", paddingBottom: "12px", borderBottom: "1px solid #1d3663" }}>
               <span style={{ fontSize: "12px", color: "#94a3b8", marginRight: "4px" }}>Deal Status Control:</span>
               {deal?.status !== "active" && (
                 <button type="button" onClick={() => updateDealStatusAdmin("active")} className="ds-chip-btn ds-chip-green">
@@ -867,7 +931,7 @@ export default function ChatRoom() {
         {showMembers && (
           <div className="ds-drawer">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
-              <span style={{ fontSize: "11px", fontWeight: 700, textTransform: "uppercase", color: "#94a3b8" }}>
+              <span style={{ fontSize: "11px", fontWeight: 700, textTransform: "uppercase", color: "#93c5fd" }}>
                 Room Participants {isTeamAdmin ? "• Full Admin Control" : canInviteMembers ? "• You can only remove guests you added" : ""}
               </span>
               <button type="button" onClick={() => setShowMembers(false)} style={{ background: "none", border: "none", color: "#94a3b8", cursor: "pointer", fontSize: "12px" }}>✕ Close</button>
@@ -938,7 +1002,7 @@ export default function ChatRoom() {
         {showMediaGallery && (
           <div className="ds-drawer">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
-              <span style={{ fontSize: "11px", fontWeight: 700, textTransform: "uppercase", color: "#94a3b8" }}>Shared Deal Files</span>
+              <span style={{ fontSize: "11px", fontWeight: 700, textTransform: "uppercase", color: "#93c5fd" }}>Shared Deal Files</span>
               <button type="button" onClick={() => setShowMediaGallery(false)} style={{ background: "none", border: "none", color: "#94a3b8", cursor: "pointer", fontSize: "12px" }}>✕ Close</button>
             </div>
             {mediaMessages.length === 0 ? (
@@ -951,27 +1015,34 @@ export default function ChatRoom() {
                     href={signedUrls[m.id] || "#"}
                     target="_blank"
                     rel="noreferrer"
-                    style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#111827", border: "1px solid #1e293b", padding: "8px 12px", borderRadius: "8px", textDecoration: "none", fontSize: "12px" }}
+                    style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#0b1f47", border: "1px solid #284b85", padding: "8px 12px", borderRadius: "8px", textDecoration: "none", fontSize: "12px" }}
                   >
                     <span style={{ color: "#38bdf8", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.file_name || "Attachment"}</span>
-                    <span style={{ color: "#64748b", marginLeft: "8px", flexShrink: 0 }}>{m.sender_name}</span>
+                    <span style={{ color: "#94a3b8", marginLeft: "8px", flexShrink: 0 }}>{m.sender_name}</span>
                   </a>
                 ))}
               </div>
             )}
           </div>
         )}
-// ================= BLOCK 10: CHAT FEED & MESSAGE COMPOSER =================
+        {/* ================= BLOCK 10: CHAT FEED, TIMESTAMPS, @MENTIONS & COMPOSER ================= */}
         <main className="ds-feed">
-          {messages.length === 0 && (
-            <div className="ds-system">🛡️ End-to-end Deal Shield logging is active. Start the conversation below.</div>
-          )}
+          <div className="ds-system">
+            🛡️ Room created on <strong>{formatFullDate(deal?.created_at)}</strong> • End-to-end Deal Shield logging active
+          </div>
 
-          {messages.map((m) => {
+          {messages.map((m, index) => {
+            const currentDateLabel = formatDateLabel(m.created_at);
+            const prevDateLabel = index > 0 ? formatDateLabel(messages[index - 1].created_at) : "";
+            const showDateHeader = currentDateLabel && currentDateLabel !== prevDateLabel;
+
             if (m.sender_role === "System") {
               return (
-                <div key={m.id} className="ds-system">
-                  {m.content}
+                <div key={m.id} style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                  {showDateHeader && <div className="ds-date-pill">{currentDateLabel}</div>}
+                  <div className="ds-system">
+                    {m.content} {m.created_at ? `• ${formatTime(m.created_at)}` : ""}
+                  </div>
                 </div>
               );
             }
@@ -981,59 +1052,64 @@ export default function ChatRoom() {
             const isHighlighted = highlightedMsgId === m.id;
 
             return (
-              <div
-                key={m.id}
-                ref={(el) => {
-                  if (el) messageRefs.current[m.id] = el;
-                }}
-                className={`ds-msg-row ${isMine ? "mine" : "theirs"} ${isHighlighted ? "ds-highlight" : ""}`}
-              >
-                <div className="ds-msg-meta">
-                  <span>{m.sender_name} • {m.sender_role}</span>
-                  <button
-                    type="button"
-                    onClick={() => setReplyTo(m)}
-                    style={{ background: "none", border: "none", color: "#64748b", fontSize: "11px", cursor: "pointer" }}
-                  >
-                    ↩ Reply
-                  </button>
-                </div>
+              <div key={m.id} style={{ display: "flex", flexDirection: "column" }}>
+                {showDateHeader && <div className="ds-date-pill">{currentDateLabel}</div>}
 
-                <div className={`ds-bubble ${isMine ? "mine" : "theirs"}`}>
-                  {m.reply_preview && (
-                    <div
-                      onClick={() => jumpToMessage(m.reply_to_id)}
-                      title="Click to jump to original message"
-                      className="ds-quote"
+                <div
+                  ref={(el) => {
+                    if (el) messageRefs.current[m.id] = el;
+                  }}
+                  className={`ds-msg-row ${isMine ? "mine" : "theirs"} ${isHighlighted ? "ds-highlight" : ""}`}
+                >
+                  <div className="ds-msg-meta">
+                    <span>{m.sender_name} • {m.sender_role}</span>
+                    <button
+                      type="button"
+                      onClick={() => setReplyTo(m)}
+                      style={{ background: "none", border: "none", color: "#7dd3fc", fontSize: "11px", cursor: "pointer" }}
                     >
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
-                        <strong style={{ fontSize: "11px", color: "#93c5fd" }}>{m.reply_sender}</strong>
-                        {m.reply_to_id && <span style={{ fontSize: "10px", color: "#38bdf8" }}>↑ Jump</span>}
+                      ↩ Reply
+                    </button>
+                  </div>
+
+                  <div className={`ds-bubble ${isMine ? "mine" : "theirs"}`}>
+                    {m.reply_preview && (
+                      <div
+                        onClick={() => jumpToMessage(m.reply_to_id)}
+                        title="Click to jump to original message"
+                        className="ds-quote"
+                      >
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                          <strong style={{ fontSize: "11px", color: "#93c5fd" }}>{m.reply_sender}</strong>
+                          {m.reply_to_id && <span style={{ fontSize: "10px", color: "#38bdf8" }}>↑ Jump</span>}
+                        </div>
+                        <span style={{ opacity: 0.85, display: "block", marginTop: "2px" }}>{m.reply_preview}</span>
                       </div>
-                      <span style={{ opacity: 0.85, display: "block", marginTop: "2px" }}>{m.reply_preview}</span>
-                    </div>
-                  )}
+                    )}
 
-                  {m.file_url && (
-                    <div style={{ marginBottom: m.content ? "6px" : "0" }}>
-                      {fileLink ? (
-                        m.file_type?.startsWith("image/") ? (
-                          <a href={fileLink} target="_blank" rel="noreferrer">
-                            <img src={fileLink} alt={m.file_name} style={{ maxHeight: "240px", borderRadius: "10px", display: "block" }} />
-                          </a>
+                    {m.file_url && (
+                      <div style={{ marginBottom: m.content ? "6px" : "0" }}>
+                        {fileLink ? (
+                          m.file_type?.startsWith("image/") ? (
+                            <a href={fileLink} target="_blank" rel="noreferrer">
+                              <img src={fileLink} alt={m.file_name} style={{ maxHeight: "240px", borderRadius: "10px", display: "block" }} />
+                            </a>
+                          ) : (
+                            <a href={fileLink} target="_blank" rel="noreferrer" style={{ color: "#bae6fd", fontWeight: 600, fontSize: "13px", textDecoration: "underline" }}>
+                              📎 {m.file_name || "Download File"}
+                            </a>
+                          )
                         ) : (
-                          <a href={fileLink} target="_blank" rel="noreferrer" style={{ color: "#bae6fd", fontWeight: 600, fontSize: "13px", textDecoration: "underline" }}>
-                            📎 {m.file_name || "Download File"}
-                          </a>
-                        )
-                      ) : (
-                        <span style={{ fontSize: "12px", opacity: 0.75 }}>Loading attachment...</span>
-                      )}
-                    </div>
-                  )}
+                          <span style={{ fontSize: "12px", opacity: 0.75 }}>Loading attachment...</span>
+                        )}
+                      </div>
+                    )}
 
-                  {m.content && <p style={{ whiteSpace: "pre-wrap" }}>{m.content}</p>}
-                  <span className="ds-time">{formatTime(m.created_at)}</span>
+                    {m.content && (
+                      <p style={{ whiteSpace: "pre-wrap" }}>{renderMessageContent(m.content, isMine)}</p>
+                    )}
+                    <span className="ds-time">{formatTime(m.created_at)}</span>
+                  </div>
                 </div>
               </div>
             );
@@ -1042,14 +1118,67 @@ export default function ChatRoom() {
         </main>
 
         <footer className="ds-footer">
+          {(() => {
+            const mentionMatch = text.match(/(?:^|\s)@([a-zA-Z0-9._-]*)$/);
+            if (!mentionMatch || deal?.status !== "active") return null;
+
+            const query = mentionMatch[1].toLowerCase();
+            const candidates = Array.from(new Set(allowedEmails.concat(allTeamAdmins))).map((em) => {
+              let label = em.split("@")[0];
+              let roleTag = "Member";
+              if (allTeamAdmins.includes(em)) {
+                label = "Urjitam_Admin";
+                roleTag = "Admin";
+              } else if (em === partyAEmail) {
+                label = partyAName.replace(/\s+/g, "_");
+                roleTag = "Party A";
+              } else if (em === partyBEmail) {
+                label = partyBName.replace(/\s+/g, "_");
+                roleTag = "Party B";
+              }
+              return { email: em, handle: label, roleTag };
+            }).filter((item) =>
+              item.handle.toLowerCase().includes(query) || item.email.toLowerCase().includes(query)
+            );
+
+            if (candidates.length === 0) return null;
+
+            const insertMention = (handle) => {
+              const updated = text.replace(/(?:^|\s)@([a-zA-Z0-9._-]*)$/, (full) => {
+                const leadingSpace = full.startsWith(" ") ? " " : "";
+                return `${leadingSpace}@${handle} `;
+              });
+              setText(updated);
+            };
+
+            return (
+              <div className="ds-mention-box">
+                <div style={{ fontSize: "10px", fontWeight: 700, textTransform: "uppercase", color: "#93c5fd", padding: "4px 10px" }}>
+                  Mention a Participant
+                </div>
+                {candidates.map((c) => (
+                  <button
+                    key={c.email}
+                    type="button"
+                    onClick={() => insertMention(c.handle)}
+                    className="ds-mention-item"
+                  >
+                    <span><strong>@{c.handle}</strong> <span style={{ fontSize: "11px", opacity: 0.75 }}>({c.email})</span></span>
+                    <span style={{ fontSize: "11px", color: "#7dd3fc" }}>{c.roleTag}</span>
+                  </button>
+                ))}
+              </div>
+            );
+          })()}
+
           {replyTo && (
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#0b1120", border: "1px solid #1e293b", borderRadius: "10px", padding: "7px 12px", marginBottom: "8px", fontSize: "12px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#071126", border: "1px solid #234275", borderRadius: "10px", padding: "7px 12px", marginBottom: "8px", fontSize: "12px" }}>
               <div
                 onClick={() => jumpToMessage(replyTo.id)}
                 style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", cursor: "pointer" }}
               >
                 <span style={{ color: "#38bdf8", fontWeight: 600 }}>Replying to {replyTo.sender_name}: </span>
-                <span style={{ color: "#94a3b8" }}>{replyTo.content || replyTo.file_name || "Media"}</span>
+                <span style={{ color: "#cbd5e1" }}>{replyTo.content || replyTo.file_name || "Media"}</span>
               </div>
               <button type="button" onClick={() => setReplyTo(null)} style={{ background: "none", border: "none", color: "#94a3b8", cursor: "pointer", marginLeft: "10px" }}>
                 ✕
@@ -1074,7 +1203,7 @@ export default function ChatRoom() {
               value={text}
               onChange={(e) => setText(e.target.value)}
               disabled={deal?.status !== "active"}
-              placeholder={deal?.status === "active" ? "Type a verified message..." : "Room locked"}
+              placeholder={deal?.status === "active" ? "Type a verified message or @ to mention..." : "Room locked"}
               className="ds-input"
               style={{ height: "42px" }}
             />
