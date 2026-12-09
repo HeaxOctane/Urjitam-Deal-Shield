@@ -11,7 +11,7 @@ export default function NewDealForm() {
 
     const normalizedPromo = form.promoCode.trim().toUpperCase();
   const isDowntownPromo = normalizedPromo === "DOWNTOWN";
-  const isOneRupeePromo = normalizedPromo === "YOUR_NEW_CODE";
+  const isOneRupeePromo = normalizedPromo === "Chavanni";
 
   // EDIT YOUR PRICE TIERS HERE
   const budgetNum = Number(form.budget) || 0;
