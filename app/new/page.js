@@ -9,13 +9,16 @@ export default function NewDealForm() {
     projectName: "", budget: "", promoCode: ""
   });
 
-  const isDowntownPromo = form.promoCode.trim().toUpperCase() === "DOWNTOWN";
+    const normalizedPromo = form.promoCode.trim().toUpperCase();
+  const isDowntownPromo = normalizedPromo === "DOWNTOWN";
+  const isOneRupeePromo = normalizedPromo === "YOUR_NEW_CODE";
 
   // EDIT YOUR PRICE TIERS HERE
   const budgetNum = Number(form.budget) || 0;
   let calculatedFee = 0;
   if (budgetNum > 0) {
     if (isDowntownPromo) calculatedFee = 0;
+    else if (isOneRupeePromo) calculatedFee = 1;
     else if (budgetNum <= 200) calculatedFee = 49;
     else if (budgetNum <= 500) calculatedFee = 99;
     else if (budgetNum <= 2500) calculatedFee = 499;
