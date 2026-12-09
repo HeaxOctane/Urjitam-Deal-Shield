@@ -147,13 +147,21 @@ export default function NewDealForm() {
               </div>
 
               {budgetNum > 0 && (
-                <div className={`nd-fee-box ${isDowntownPromo ? "nd-fee-promo" : "nd-fee-blue"}`}>
+               <div className={`nd-fee-box ${isDowntownPromo || isOneRupeePromo ? "nd-fee-promo" : "nd-fee-blue"}`}>
                   <div>
                     <div style={{ fontSize: "12px", fontWeight: 600, opacity: 0.85 }}>
-                      {isDowntownPromo ? "Promo Applied (DOWNTOWN)" : "Urjitam Deal Shield Protection Fee"}
+                      {isDowntownPromo
+                        ? "Promo Applied (DOWNTOWN)"
+                        : isOneRupeePromo
+                        ? "Promo Applied (CHAVANNI)"
+                        : "Urjitam Deal Shield Protection Fee"}
                     </div>
-                    <div style={{ fontSize: "11px", opacity: 0.75, marginTop: "2px" }}>
-                      {isDowntownPromo ? "Free test room access unlocked" : `Based on ₹${budgetNum.toLocaleString("en-IN")} project scope`}
+                   <div style={{ fontSize: "11px", opacity: 0.75, marginTop: "2px" }}>
+                      {isDowntownPromo
+                        ? "Free test room access unlocked"
+                        : isOneRupeePromo
+                        ? "₹1 trial payment unlocked"
+                        : `Based on ₹${budgetNum.toLocaleString("en-IN")} project scope`}
                     </div>
                   </div>
                   <div style={{ fontSize: "20px", fontWeight: 800 }}>
@@ -161,11 +169,10 @@ export default function NewDealForm() {
                   </div>
                 </div>
               )}
-
-              <button
+             <button
                 disabled={loading}
                 type="submit"
-                className={`nd-submit ${isDowntownPromo ? "nd-submit-promo" : "nd-submit-blue"}`}
+                className={`nd-submit ${isDowntownPromo || isOneRupeePromo ? "nd-submit-promo" : "nd-submit-blue"}`}
               >
                 {loading
                   ? (isDowntownPromo ? "Creating Free Test Room..." : "Connecting to Razorpay...")
