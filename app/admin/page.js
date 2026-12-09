@@ -246,7 +246,7 @@ export default function AdminCommandCenter() {
     if (nextStatus === "closed") {
       const blob = downloadOfflineTranscript(room, "CLOSED");
       const closeBackupPath = `backups/DealShield_${room.id}_CLOSED_${Date.now()}.html`;
-      await supabase.storage.from("deal files").upload(closeBackupPath, blob, { contentType: "text/html", upsert: true });
+      await supabase.storage.from("deal-files").upload(closeBackupPath, blob, { contentType: "text/html", upsert: true });
     }
 
     const { error } = await supabase.from("deals").update({ status: nextStatus }).eq("id", room.id);
@@ -279,7 +279,7 @@ export default function AdminCommandCenter() {
 
       const backupPath = `backups/DealShield_${room.id}_DELETED_${Date.now()}.html`;
       const { error: uploadErr } = await supabase.storage
-        .from("deal files")
+        .from("deal-files")
         .upload(backupPath, blob, { contentType: "text/html", upsert: true });
 
       if (uploadErr) {
@@ -877,7 +877,7 @@ export default function AdminCommandCenter() {
               <h3 style={{ fontSize: 18, color: "#ef4444", marginBottom: 8 }}>⚠️ Confirm Permanent Room Deletion</h3>
               <p style={{ fontSize: 13, color: isLight ? "#334155" : "#cbd5e1", lineHeight: 1.5, marginBottom: 12 }}>
                 You are about to permanently delete Room <strong>{deleteModalRoom.id}</strong>.
-                An automatic HTML backup will be saved to <strong>Supabase Storage (deal files/backups/)</strong> and downloaded to your device first.
+                An automatic HTML backup will be saved to <strong>Supabase Storage (deal-files/backups/)</strong> and downloaded to your device first.
               </p>
               <label style={{ display: "block", fontSize: 12, color: isLight ? "#1e3a8a" : "#93c5fd", marginBottom: 6 }}>
                 Type <strong>DELETE</strong> below to confirm:
