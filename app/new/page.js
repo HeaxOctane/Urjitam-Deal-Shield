@@ -33,14 +33,19 @@ export default function NewDealForm() {
     else calculatedFee = Math.round(budgetNum * 0.02);
   }
 
-  const handleSubmit = async (e) => {
+   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     try {
       const res = await fetch("/api/pay", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "create_payment", ...form })
+        body: JSON.stringify({
+          action: "create_payment",
+          ...form,
+          fee: calculatedFee,
+          amount: calculatedFee,
+        }),
       });
       const data = await res.json();
       if (data.bypass && data.room_url) {
@@ -55,6 +60,7 @@ export default function NewDealForm() {
       alert("Network error: " + err.message);
       setLoading(false);
     }
+  };
   };
 
   const update = (k, v) => setForm({ ...form, [k]: v });
