@@ -332,13 +332,13 @@ export default function DealShieldRoom() {
     if (selectedFile) {
       const safeName = `${Date.now()}_${selectedFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
       const path = `${roomId}/${safeName}`;
-      const { error: upErr } = await supabase.storage.from("Deal Files").upload(path, selectedFile);
+      const { error: upErr } = await supabase.storage.from("deal files").upload(path, selectedFile);
       if (upErr) {
         alert("File upload failed: " + upErr.message);
         setSendingMsg(false);
         return;
       }
-      const { data: pubData } = supabase.storage.from("Deal Files").getPublicUrl(path);
+      const { data: pubData } = supabase.storage.from("deal files").getPublicUrl(path);
       uploadedUrl = pubData?.publicUrl || "";
       uploadedName = selectedFile.name;
     }
