@@ -1443,3 +1443,140 @@ export default function DealShieldApp() {
             </form>
           )}
         </div>
+        {membersModalOpen && (
+          <div
+            onClick={() => setMembersModalOpen(false)}
+            style={{ position: "fixed", inset: 0, background: "rgba(2,6,23,0.78)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}
+          >
+            <div onClick={(e) => e.stopPropagation()} className="ds-card" style={{ width: "100%", maxWidth: 490, maxHeight: "88vh", overflowY: "auto" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+                <h3 style={{ fontSize: 17, fontWeight: 800 }}>👥 Group Members ({groupMembersList.length})</h3>
+                <button type="button" onClick={() => setMembersModalOpen(false)} className="ds-btn" style={{ padding: "4px 10px" }}>
+                  ✕
+                </button>
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 16 }}>
+                {groupMembersList.map((m, idx) => (
+                  <div
+                    key={(m.email || "member") + "-" + idx}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 10,
+                      padding: "10px 12px",
+                      borderRadius: 10,
+                      background: m.isMainParty ? (isLight ? "#ecfdf5" : "rgba(16,185,129,0.1)") : (isLight ? "#f8fafc" : "#0c1324"),
+                      border: m.isMainParty ? "1.5px solid #10b981" : ("1px solid " + (isLight ? "#cbd5e1" : "#243456"))
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: 13.5, fontWeight: 700, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                        <span>{m.name}</span>
+                        {m.isMainParty ? (
+                          <span className="ds-party-pill-green">★ {m.role} (Main)</span>
+                        ) : (
+                          <span className="ds-member-pill">{m.role}</span>
+                        )}
+                      </div>
+                      {!m.isMainParty && m.addedBy && (
+                        <div style={{ fontSize: 11.5, color: isLight ? "#64748b" : "#94a3b8", marginTop: 2 }}>
+                          Added by {m.addedBy}
+                        </div>
+                      )}
+                    </div>
+                    {m.removable && !isLocked && (
+                      <button
+                        disabled={savingMember}
+                        type="button"
+                        onClick={() => handleRemoveParticipant(m)}
+                        className="ds-btn"
+                        style={{ color: "#ef4444", borderColor: "rgba(239,68,68,0.45)", padding: "5px 9px", fontSize: 11.5 }}
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {!isLocked && (
+                <form onSubmit={handleAddParticipant} style={{ borderTop: "1px solid " + (isLight ? "#e2e8f0" : "#243456"), paddingTop: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700 }}>➕ Authorize New Member</div>
+                  <input type="text" required value={newMemberName} onChange={(e) => setNewMemberName(e.target.value)} placeholder="Member Full Name *" className="ds-input" />
+                  <input type="email" required value={newMemberEmail} onChange={(e) => setNewMemberEmail(e.target.value)} placeholder="Member Personal or Corporate Email *" className="ds-input" />
+                  <button disabled={savingMember} type="submit" className="ds-btn ds-btn-primary" style={{ justifyContent: "center", padding: 11 }}>
+                    {savingMember ? "Adding Member..." : "Add to Deal Room"}
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+        )}
+
+        {ticketModalOpen && (
+          <div
+            onClick={() => setTicketModalOpen(false)}
+            style={{ position: "fixed", inset: 0, background: "rgba(2,6,23,0.78)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}
+          >
+            <div onClick={(e) => e.stopPropagation()} className="ds-card" style={{ width: "100%", maxWidth: 460 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                <h3 style={{ fontSize: 17, fontWeight: 800 }}>🎫 Raise Support Ticket</h3>
+                <button type="button" onClick={() => setTicketModalOpen(false)} className="ds-btn" style={{ padding: "4px 10px" }}>
+                  ✕
+                </button>
+              </div>
+              <form onSubmit={handleRaiseTicketSubmit} style={{ display: "flex", flexDirection: "column", gap: 11 }}>
+                <div>
+                  <label style={{ fontSize: 12, fontWeight: 700, display: "block", marginBottom: 4 }}>Company Name</label>
+                  <input type="text" value={ticketCompany} onChange={(e) => setTicketCompany(e.target.value)} placeholder="Your Registered Company Name" className="ds-input" />
+                </div>
+                <div>
+                  <label style={{ fontSize: 12, fontWeight: 700, display: "block", marginBottom: 4 }}>Phone Number (Private — Admin Only) *</label>
+                  <input type="tel" required value={ticketPhone} onChange={(e) => setTicketPhone(e.target.value)} placeholder="+91 98765 43210" className="ds-input" />
+                </div>
+                <div>
+                  <label style={{ fontSize: 12, fontWeight: 700, display: "block", marginBottom: 4 }}>Query / Escalation Details *</label>
+                  <textarea required rows={4} value={ticketQuery} onChange={(e) => setTicketQuery(e.target.value)} placeholder="Describe your query for Urjitam Group Support..." className="ds-input" style={{ resize: "vertical" }} />
+                </div>
+                <button disabled={submittingTicket} type="submit" className="ds-btn ds-btn-primary" style={{ justifyContent: "center", padding: 11 }}>
+                  {submittingTicket ? "Submitting Ticket..." : "Submit Support Ticket"}
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {backupConfirmModal && (
+          <div
+            onClick={() => setBackupConfirmModal(false)}
+            style={{ position: "fixed", inset: 0, background: "rgba(2,6,23,0.78)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}
+          >
+            <div onClick={(e) => e.stopPropagation()} className="ds-card" style={{ width: "100%", maxWidth: 420 }}>
+              <h3 style={{ fontSize: 17, fontWeight: 800, marginBottom: 8 }}>🔒 Backup</h3>
+              <p style={{ fontSize: 13.5, color: isLight ? "#475569" : "#cbd5e1", lineHeight: 1.55, marginBottom: 18 }}>
+                Your backup will be downloaded as a locked <strong>Read-Only file</strong> stamped with the current date and time so it cannot be edited.
+              </p>
+              <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+                <button type="button" onClick={() => setBackupConfirmModal(false)} className="ds-btn">
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBackupConfirmModal(false);
+                    downloadReadOnlyChatBackup();
+                  }}
+                  className="ds-btn ds-btn-primary"
+                >
+                  ✓ Download Read-Only File
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
