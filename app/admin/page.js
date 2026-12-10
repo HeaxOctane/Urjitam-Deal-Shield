@@ -51,6 +51,7 @@ function formatCleanPreview(rawContent) {
   }
   return txt;
 }
+
 export default function AdminCommandCenter() {
   const [userEmail, setUserEmail] = useState("");
   const [authLoading, setAuthLoading] = useState(true);
@@ -94,7 +95,6 @@ export default function AdminCommandCenter() {
     setTheme(nextMode);
     localStorage.setItem("ds_theme_mode", nextMode);
   };
-
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const code = params.get("code");
@@ -202,7 +202,6 @@ export default function AdminCommandCenter() {
     }
     setBusyRoomId("");
   };
-
   const buildTranscriptHtml = (room, label = "BACKUP") => {
     const msgs = [...(messagesByDeal[room.id] || [])].reverse();
     const rowsHtml = msgs.map((m) => `
@@ -309,245 +308,6 @@ export default function AdminCommandCenter() {
     }
     setBusyRoomId("");
   };
-
-  const enrichedDeals = deals.map((deal) => {
-    const roomMsgs = messagesByDeal[deal.id] || [];
-    const visibleMsgs = roomMsgs.filter((m) => {
-      const c = String(m.content || "");
-      return !c.startsWith("[PIN_MSG]") && !c.startsWith("[UNPIN_MSG]");
-    });
-    const latestMsg = visibleMsgs[0] || null;
-    const lastActivityIso = latestMsg?.created_at || deal.last_active_at || deal.created_at;
-    const inactivity = getInactivityInfo(lastActivityIso);
-
-    let needsAdminAttention = false;
-    let attentionReason = "";
-    let attentionSender = "";
-    let ticketDetails = null;
-    let ticketStatus = "none";
-    let resolvedInfo = "";
-
-    for (const m of visibleMsgs) {
-      const txt = String(m.content || "");
-      if (txt.includes("[TICKET RESOLVED]")) {
-        if (ticketStatus === "none") {
-          ticketStatus = "resolved";
-          resolvedInfo = txt.replace("✅ [TICKET RESOLVED]", "").replace("[TICKET RESOLVED]", "").trim();
-        }
-        continue;
-      }
-
-      if (txt.includes("[SUPPORT TICKET]") || txt.includes("[SUPPORT REQUEST]") || /@urjitam_admin|@admin/i.test(txt)) {
-        if (txt.includes("[SUPPORT TICKET]") && !ticketDetails) {
-          const companyMatch = txt.match(/Company:\s*(.+)/);
-          const emailMatch = txt.match(/Email:\s*(.+)/);
-          const phoneMatch = txt.match(/Phone:\s*(.+)/);
-          const queryMatch = txt.match(/Query:\s*([\s\S]+)/);
-          ticketDetails = {
-            company: companyMatch?.[1]?.trim() || "Not Specified",
-            email: emailMatch?.[1]?.trim() || m.sender_email || "",
-            phone: phoneMatch?.[1]?.trim() || "",
-            query: queryMatch?.[1]?.trim() || txt,
-            submittedAt: formatDateTime(m.created_at)
-          };
-        }
-
-        if (ticketStatus === "none" && deal.status !== "archived") {
-          ticketStatus = "open";
-          needsAdminAttention = true;
-          attentionReason = txt.includes("[SUPPORT TICKET]")
-            ? "🎫 Support Ticket"
-            : txt.includes("[SUPPORT REQUEST]")
-            ? "🚨 Support Request"
-            : "🔔 Mentioned @Admin";
-          attentionSender = m.sender_name || m.sender_email || "Participant";
-        }
-        break;
-      }
-    }
-
-    const dealValuesString = Object.values(deal)
-      .filter((v) => v !== null && v !== undefined && typeof v !== "object")
-      .join(" ");
-    const msgsTextString = visibleMsgs
-      .map((m) => `${m.sender_name || ""} ${m.sender_email || ""} ${m.content || ""} ${m.file_name || ""}`)
-      .join(" ");
-    const originUrl = typeof window !== "undefined" ? `${window.location.origin}/?room=${deal.id}` : `/?room=${deal.id}`;
-
-    const fullSearchIndex = `${originUrl} /?room=${deal.id} ${dealValuesString} ${msgsTextString}`.toLowerCase();
-
-    return {
-      ...deal,
-      latestMsg,
-      lastActivityIso,
-      inactivity,
-      needsAdminAttention,
-      attentionReason,
-      attentionSender,
-      ticketDetails,
-      ticketStatus,
-      resolvedInfo,
-      totalMessages: visibleMsgs.length,
-      fullSearchIndex
-    };
-  }).sort((a, b) => {
-    if (a.needsAdminAttention !== b.needsAdminAttention) {
-      return a.needsAdminAttention ? -1 : 1;
-    }
-    return new Date(b.lastActivityIso).getTime() - new Date(a.lastActivityIso).getTime();
-  });
-
-  const nonArchivedDeals = enrichedDeals.filter((d) => d.status !== "archived");
-  const activeDealsCount = nonArchivedDeals.filter((d) => d.status === "active").length;
-  const inactiveDealsCount = nonArchivedDeals.filter((d) => d.inactivity.isStale).length;
-  const archivedDeals = enrichedDeals.filter((d) => d.status === "archived");
-  const priorityCount = nonArchivedDeals.filter((d) => d.needsAdminAttention).length;
-  const resolvedTicketsCount = enrichedDeals.filter((d) => d.ticketStatus === "resolved").length;
-
-  const cleanedSearch = normalizeSearchQuery(searchQuery);
-
-  const visibleDeals = enrichedDeals.filter((d) => {
-    if (cleanedSearch) {
-      if (filterTab === "archived" && d.status !== "archived") return false;
-      return d.fullSearchIndex.includes(cleanedSearch);
-    }
-
-    if (filterTab === "archived") return d.status === "archived";
-    if (filterTab === "resolved") return d.ticketStatus === "resolved";
-    if (d.status === "archived") return false;
-    if (filterTab === "priority" && !d.needsAdminAttention) return false;
-    if (filterTab === "active" && d.status !== "active") return false;
-    if (filterTab === "inactive" && !d.inactivity.isStale) return false;
-    return true;
-  });
-
-  const exportVisibleDealsCsv = () => {
-    const esc = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
-    const headers = [
-      "Room ID",
-      "Room Link",
-      "Room Status",
-      "Activity Status",
-      "Party A Name",
-      "Party A Email",
-      "Party B Name",
-      "Party B Email",
-      "Ticket Status",
-      "Ticket Company",
-      "Ticket Email",
-      "Ticket Phone",
-      "Ticket Query",
-      "Resolution Log",
-      "Created At"
-    ];
-
-    const rows = visibleDeals.map((r) => [
-      r.id,
-      `${window.location.origin}/?room=${r.id}`,
-      String(r.status || "pending").toUpperCase(),
-      r.inactivity.label,
-      r.customer_name || "",
-      r.customer_email || "",
-      r.party_b_name || "",
-      r.party_b_email || "",
-      r.ticketStatus.toUpperCase(),
-      r.ticketDetails?.company || "",
-      r.ticketDetails?.email || "",
-      r.ticketDetails?.phone || "",
-      r.ticketDetails?.query || "",
-      r.resolvedInfo || "",
-      formatDateTime(r.created_at)
-    ].map(esc).join(","));
-
-    const csvContent = "\uFEFF" + [headers.map(esc).join(","), ...rows].join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `DealShield_${filterTab.toUpperCase()}_Report_${Date.now()}.csv`;
-    a.click();
-  };
-
-  const isLight = theme === "light";
-
-  const ADMIN_STYLES = `
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background: ${isLight ? "#f1f5f9" : "#060e21"}; color: ${isLight ? "#0f172a" : "#f1f5f9"}; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    .adm-wrap { max-width: 1180px; margin: 0 auto; padding: 24px 16px 60px; }
-    .adm-topbar { background: ${isLight ? "linear-gradient(135deg, #1e3a8a 0%, #2563eb 70%, #0284c7 100%)" : "linear-gradient(135deg, #0b2254 0%, #1d4ed8 70%, #0284c7 100%)"}; color: #ffffff; border-radius: 18px; padding: 22px 26px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; box-shadow: ${isLight ? "0 14px 32px rgba(30, 58, 138, 0.18)" : "0 18px 45px rgba(2, 8, 23, 0.7)"}; margin-bottom: 20px; }
-    .adm-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
-    .adm-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
-    .adm-tab { background: ${isLight ? "#ffffff" : "#0d1d3d"}; border: 1px solid ${isLight ? "#cbd5e1" : "#234275"}; color: ${isLight ? "#334155" : "#cbd5e1"}; padding: 8px 13px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
-    .adm-tab.active { background: #2563eb; border-color: #3b82f6; color: #ffffff; }
-    .adm-search-box { position: relative; display: flex; align-items: center; flex: 1; min-width: 260px; max-width: 420px; }
-    .adm-search { width: 100%; background: ${isLight ? "#ffffff" : "#0a162e"}; border: 1.5px solid ${isLight ? "#cbd5e1" : "#2d5599"}; color: ${isLight ? "#0f172a" : "#f8fafc"}; padding: 10px 36px 10px 14px; border-radius: 10px; font-size: 13px; outline: none; }
-    .adm-search:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18); }
-    .adm-clear-btn { position: absolute; right: 10px; background: none; border: none; color: ${isLight ? "#64748b" : "#94a3b8"}; font-size: 15px; cursor: pointer; }
-    .adm-list { display: flex; flex-direction: column; gap: 12px; }
-    .adm-row { background: ${isLight ? "#ffffff" : "#0b1833"}; border: 1px solid ${isLight ? "#cbd5e1" : "#1e3a6e"}; border-radius: 16px; padding: 16px 20px; display: grid; grid-template-columns: minmax(250px, 1.35fr) minmax(280px, 1.55fr) minmax(240px, 1.15fr); gap: 16px; align-items: center; transition: border-color 0.2s; box-shadow: ${isLight ? "0 2px 8px rgba(15,23,42,0.04)" : "none"}; }
-    .adm-row:hover { border-color: #2563eb; }
-    .adm-row.priority { background: ${isLight ? "linear-gradient(90deg, rgba(254, 226, 226, 0.85) 0%, #ffffff 45%)" : "linear-gradient(90deg, rgba(220, 38, 38, 0.16) 0%, #0e1f42 45%)"}; border: 1.5px solid #ef4444; box-shadow: 0 0 24px rgba(239, 68, 68, 0.14); }
-    .adm-row.ticket-expanded { grid-template-columns: 1fr; align-items: stretch; }
-    @media (max-width: 960px) { .adm-row { grid-template-columns: 1fr; } }
-    .adm-pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
-    .adm-btn { background: ${isLight ? "#f1f5f9" : "#163163"}; border: 1px solid ${isLight ? "#cbd5e1" : "#2d5599"}; color: ${isLight ? "#1e293b" : "#e0f2fe"}; padding: 7px 11px; border-radius: 9px; font-size: 12px; font-weight: 600; text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-    .adm-btn:hover { background: #2563eb; border-color: #3b82f6; color: #fff; }
-    .adm-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .adm-btn-primary { background: #2563eb; border-color: #3b82f6; color: #fff; }
-    .adm-btn-green { background: ${isLight ? "#dcfce7" : "rgba(16, 185, 129, 0.18)"}; border-color: ${isLight ? "#86efac" : "rgba(52, 211, 153, 0.45)"}; color: ${isLight ? "#15803d" : "#6ee7b7"}; }
-    .adm-btn-green:hover { background: #059669; color: #fff; }
-    .adm-btn-amber { background: ${isLight ? "#fef3c7" : "rgba(245, 158, 11, 0.18)"}; border-color: ${isLight ? "#fcd34d" : "rgba(251, 191, 36, 0.45)"}; color: ${isLight ? "#b45309" : "#fcd34d"}; }
-    .adm-btn-amber:hover { background: #d97706; color: #fff; }
-    .adm-btn-red { background: ${isLight ? "#fee2e2" : "rgba(239, 68, 68, 0.18)"}; border-color: ${isLight ? "#fca5a5" : "rgba(248, 113, 113, 0.45)"}; color: ${isLight ? "#b91c1c" : "#fca5a5"}; }
-    .adm-btn-red:hover { background: #dc2626; color: #fff; }
-  `;
-
-  if (authLoading) {
-    return (
-      <div style={{ minHeight: "100vh", background: isLight ? "#f1f5f9" : "#060e21", color: isLight ? "#1d4ed8" : "#93c5fd", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        Loading Admin Console...
-      </div>
-    );
-  }
-
-  if (!userEmail) {
-    return (
-      <>
-        <style>{ADMIN_STYLES}</style>
-        <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
-          <div style={{ width: "100%", maxWidth: 400, background: isLight ? "#ffffff" : "#0b1833", border: `1px solid ${isLight ? "#cbd5e1" : "#234275"}`, borderRadius: 18, padding: 28 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-              <h2 style={{ fontSize: 18 }}>🛡️ Urjitam Admin</h2>
-              <button type="button" onClick={() => toggleThemeMode(isLight ? "dark" : "light")} className="adm-btn">
-                {isLight ? "🌙 Dark" : "☀️ Light"}
-              </button>
-            </div>
-            <p style={{ fontSize: 13, color: isLight ? "#475569" : "#93c5fd", marginBottom: 18 }}>Sign in with an authorized Urjitam Admin email.</p>
-            {linkSent ? (
-              <p style={{ fontSize: 13, color: isLight ? "#15803d" : "#6ee7b7" }}>✓ Verification link sent to <strong>{loginInput}</strong>. Click it to open the Admin Console.</p>
-            ) : (
-              <form onSubmit={sendAdminLogin} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                <input type="email" required value={loginInput} onChange={(e) => setLoginInput(e.target.value)} placeholder="Admin email address..." className="adm-search" />
-                <button disabled={sending} type="submit" className="adm-btn adm-btn-primary" style={{ justifyContent: "center", padding: 11 }}>
-                  {sending ? "Sending Link..." : "Send Admin Login Link"}
-                </button>
-              </form>
-            )}
-          </div>
-        </div>
-      </>
-    );
-  }
-
-  if (!isAdmin) {
-    return (
-      <div style={{ minHeight: "100vh", background: isLight ? "#f1f5f9" : "#060e21", color: "#ef4444", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12 }}>
-        <h3>Access Restricted</h3>
-        <p style={{ color: isLight ? "#475569" : "#94a3b8", fontSize: 13 }}>{userEmail} is not listed as a Deal Shield Admin.</p>
-        <button onClick={() => supabase.auth.signOut()} style={{ padding: "8px 14px", borderRadius: 8, cursor: "pointer" }}>Sign Out</button>
-      </div>
-    );
-  }
-
   return (
     <>
       <style>{ADMIN_STYLES}</style>
@@ -598,7 +358,7 @@ export default function AdminCommandCenter() {
               </button>
             </div>
 
-                       <button
+            <button
               type="button"
               onClick={() =>
                 setBackupConfirmModal({
@@ -613,7 +373,6 @@ export default function AdminCommandCenter() {
             >
               📊 Export CSV ({visibleDeals.length})
             </button>
-
             <button onClick={loadAllRooms} className="adm-btn">↻ Refresh</button>
             <button onClick={() => supabase.auth.signOut()} className="adm-btn">Sign Out</button>
           </div>
@@ -656,7 +415,6 @@ export default function AdminCommandCenter() {
             )}
           </div>
         </div>
-
         <div className="adm-list">
           {visibleDeals.length === 0 && (
             <div style={{ textAlign: "center", padding: 40, color: isLight ? "#64748b" : "#94a3b8", background: isLight ? "#ffffff" : "#0b1833", border: `1px solid ${isLight ? "#cbd5e1" : "#1e3a6e"}`, borderRadius: 16 }}>
@@ -740,7 +498,6 @@ export default function AdminCommandCenter() {
                     <strong>Parties:</strong> {room.customer_name || "Party A"} &amp; {room.party_b_name || "Party B"}
                   </div>
                 </div>
-
                 <div style={{ background: isLight ? "#f8fafc" : "#071126", border: `1px solid ${isLight ? "#e2e8f0" : "#1e3a6e"}`, borderRadius: 12, padding: "10px 14px", minWidth: 0 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, marginBottom: 4 }}>
                     <span style={{ color: room.inactivity.isStale ? "#ef4444" : (isLight ? "#0284c7" : "#38bdf8"), fontWeight: 700 }}>
@@ -838,6 +595,7 @@ export default function AdminCommandCenter() {
                     </div>
                   )}
                 </div>
+
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6, justifyContent: isTicketView ? "flex-start" : "flex-end" }}>
                   <button
                     type="button"
@@ -854,6 +612,7 @@ export default function AdminCommandCenter() {
                   >
                     📥 Backup
                   </button>
+
                   {room.status !== "active" && (
                     <button disabled={isBusy} type="button" onClick={() => changeRoomStatus(room, "active")} className="adm-btn adm-btn-green">
                       {room.status === "archived" ? "♻️ Restore" : "✓ Activate"}
@@ -921,7 +680,8 @@ export default function AdminCommandCenter() {
                   className="adm-btn"
                 >
                   Cancel
-                               <button
+                </button>
+                <button
                   type="button"
                   disabled={deleteConfirmText.trim().toUpperCase() !== "DELETE" || busyRoomId === deleteModalRoom.id}
                   onClick={executeDeleteWithAutoBackup}
