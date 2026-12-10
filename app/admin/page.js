@@ -6,7 +6,7 @@ const SUPABASE_URL = "https://" + "ffqihfqovtvkhplihurh" + ".supabase.co";
 const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZmcWloZnFvdnR2a2hwbGlodXJoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2MjQ0NzcsImV4cCI6MjExMjIwMDQ3N30.O6As4Z60FWyH3MJPVxMY12jLs47CmoVqsYbuARsMK_o";
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const DEFAULT_OBSERVERS = ["info@urjitamgroup.com", "tohexaoctane@gmail.com"];
+const MASTER_ADMINS = ["info@urjitamgroup.com", "tohexaoctane@gmail.com"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function formatDateTime(iso) {
@@ -21,55 +21,86 @@ function formatDateTime(iso) {
   return `${day} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${hrs}:${mins} ${ampm}`;
 }
 
-function getInactivityInfo(lastIso) {
-  if (!lastIso) return { label: "No activity yet", hours: 9999, isStale: true };
-  const diffMs = Date.now() - new Date(lastIso).getTime();
-  const mins = Math.max(1, Math.floor(diffMs / 60000));
+function getInactivityInfo(iso) {
+  if (!iso) return { label: "No activity", isStale: false, hours: 0 };
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diffMs / 60000);
   const hours = Math.floor(mins / 60);
   const days = Math.floor(hours / 24);
-
-  if (mins < 60) return { label: `Active ${mins}m ago`, hours: 0, isStale: false };
-  if (hours < 24) return { label: `Inactive ${hours}h ago`, hours, isStale: false };
-  return { label: `Inactive ${days}d ${hours % 24}h`, hours, isStale: hours >= 48 };
+  if (mins < 2) return { label: "Just now", isStale: false, hours: 0 };
+  if (mins < 60) return { label: `${mins}m ago`, isStale: false, hours: 0 };
+  if (hours < 24) return { label: `${hours}h ago`, isStale: false, hours };
+  return { label: `${days}d ${hours % 24}h ago`, isStale: days >= 3, hours };
 }
 
-function normalizeSearchQuery(raw) {
-  const trimmed = raw.trim().toLowerCase();
-  if (!trimmed) return "";
-  const roomMatch = trimmed.match(/[?&]room=([^&\s]+)/);
-  if (roomMatch && roomMatch[1]) {
-    return decodeURIComponent(roomMatch[1]).trim();
-  }
-  return trimmed;
-}
-
-function formatCleanPreview(rawContent) {
+function parseTicketDetails(rawContent) {
   const txt = String(rawContent || "");
+  if (!txt.includes("[SUPPORT TICKET]")) return null;
+  const lines = txt.split("\n");
+  const info = { company: "Not Specified", email: "", phone: "", query: "" };
+  let inQuery = false;
+  const queryLines = [];
+
+  for (const line of lines) {
+    if (line.startsWith("Company:")) {
+      info.company = line.replace("Company:", "").trim() || "Not Specified";
+    } else if (line.startsWith("Email:")) {
+      info.email = line.replace("Email:", "").trim();
+    } else if (line.startsWith("Phone:")) {
+      info.phone = line.replace("Phone:", "").trim();
+    } else if (line.startsWith("Query:")) {
+      inQuery = true;
+      queryLines.push(line.replace("Query:", "").trim());
+    } else if (inQuery) {
+      queryLines.push(line);
+    }
+  }
+  info.query = queryLines.join("\n").trim();
+  return info;
+}
+
+function formatCleanPreview(raw) {
+  const txt = String(raw || "");
+  if (txt.startsWith("[PIN_MSG]")) return "📌 Pinned a message in chat";
+  if (txt.startsWith("[UNPIN_MSG]")) return "Unpinned a message";
   if (txt.startsWith("[REPLY_JSON]")) {
     const nlIdx = txt.indexOf("\n");
     return nlIdx !== -1 ? `↩ ${txt.slice(nlIdx + 1)}` : txt;
   }
   return txt;
 }
-
 export default function AdminCommandCenter() {
   const [userEmail, setUserEmail] = useState("");
+  const [adminName, setAdminName] = useState("Urjitam Admin");
   const [authLoading, setAuthLoading] = useState(true);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [isAuthorized, setIsAuthorized] = useState(false);
+
   const [loginInput, setLoginInput] = useState("");
-  const [linkSent, setLinkSent] = useState(false);
-  const [sending, setSending] = useState(false);
+  const [loginError, setLoginError] = useState("");
+  const [verifyingLogin, setVerifyingLogin] = useState(false);
 
   const [theme, setTheme] = useState("dark");
   const [deals, setDeals] = useState([]);
-  const [messagesByDeal, setMessagesByDeal] = useState({});
-  const [filterTab, setFilterTab] = useState("all");
+  const [loadingDeals, setLoadingDeals] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [filterTab, setFilterTab] = useState("all");
   const [copiedId, setCopiedId] = useState("");
   const [busyRoomId, setBusyRoomId] = useState("");
+
+  // Dropdown & Modal states
+  const [openHeaderMenu, setOpenHeaderMenu] = useState(false);
+  const [openRowMenuId, setOpenRowMenuId] = useState("");
   const [deleteModalRoom, setDeleteModalRoom] = useState(null);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [backupConfirmModal, setBackupConfirmModal] = useState(null);
+
+  // Admin Team Management state (#9)
+  const [adminModalOpen, setAdminModalOpen] = useState(false);
+  const [adminTeamList, setAdminTeamList] = useState([]);
+  const [newAdminName, setNewAdminName] = useState("");
+  const [newAdminEmail, setNewAdminEmail] = useState("");
+  const [savingAdmin, setSavingAdmin] = useState(false);
+
   useEffect(() => {
     const saved = localStorage.getItem("ds_theme_mode");
     if (saved === "light" || saved === "dark") {
@@ -79,15 +110,6 @@ export default function AdminCommandCenter() {
     } else {
       setTheme("dark");
     }
-
-    const mq = window.matchMedia("(prefers-color-scheme: light)");
-    const handleSystemTheme = (e) => {
-      if (!localStorage.getItem("ds_theme_mode")) {
-        setTheme(e.matches ? "light" : "dark");
-      }
-    };
-    mq.addEventListener?.("change", handleSystemTheme);
-    return () => mq.removeEventListener?.("change", handleSystemTheme);
   }, []);
 
   const toggleThemeMode = (nextMode) => {
@@ -96,892 +118,792 @@ export default function AdminCommandCenter() {
   };
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const code = params.get("code");
-    if (code) {
-      supabase.auth.exchangeCodeForSession(code).finally(() => {
-        window.history.replaceState({}, "", `${window.location.origin}/admin`);
+    const savedEmail = localStorage.getItem("ds_verified_email")?.toLowerCase().trim() || "";
+    if (savedEmail) {
+      checkAdminAccess(savedEmail).then((res) => {
+        setUserEmail(savedEmail);
+        setIsAuthorized(res.ok);
+        setAdminName(res.name || "Urjitam Admin");
+        setAuthLoading(false);
       });
+    } else {
+      setAuthLoading(false);
     }
-
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setUserEmail(session?.user?.email?.toLowerCase().trim() || "");
-      setAuthLoading(false);
-    });
-
-    const { data: listener } = supabase.auth.onAuthStateChange((_e, session) => {
-      setUserEmail(session?.user?.email?.toLowerCase().trim() || "");
-      setAuthLoading(false);
-    });
-
-    return () => listener?.subscription?.unsubscribe();
   }, []);
 
-  useEffect(() => {
-    if (!userEmail) {
-      setIsAdmin(false);
-      return;
+  const checkAdminAccess = async (email) => {
+    const clean = email.toLowerCase().trim();
+    const { data } = await supabase.from("observer_team").select("email, name").eq("email", clean).maybeSingle();
+    if (MASTER_ADMINS.includes(clean)) {
+      return { ok: true, name: data?.name || "Urjitam Admin" };
     }
-    if (DEFAULT_OBSERVERS.includes(userEmail)) {
-      setIsAdmin(true);
-      return;
+    if (data) {
+      return { ok: true, name: data.name || "Urjitam Admin" };
     }
-    supabase.from("observer_team").select("email").eq("email", userEmail).maybeSingle()
-      .then(({ data }) => setIsAdmin(Boolean(data)));
-  }, [userEmail]);
-
-  const loadAllRooms = async () => {
-    const { data: dealsData } = await supabase
-      .from("deals")
-      .select("*")
-      .order("created_at", { ascending: false });
-
-    const { data: msgsData } = await supabase
-      .from("messages")
-      .select("id, deal_id, sender_name, sender_role, sender_email, content, file_name, file_url, created_at")
-      .order("created_at", { ascending: false })
-      .limit(2000);
-
-    const grouped = {};
-    (msgsData || []).forEach((m) => {
-      if (!grouped[m.deal_id]) grouped[m.deal_id] = [];
-      grouped[m.deal_id].push(m);
-    });
-
-    setDeals(dealsData || []);
-    setMessagesByDeal(grouped);
+    return { ok: false, name: "" };
   };
 
-  useEffect(() => {
-    if (!isAdmin) return;
-    loadAllRooms();
-
-    const channel = supabase.channel("admin-global-monitor")
-      .on("postgres_changes", { event: "*", schema: "public", table: "deals" }, () => loadAllRooms())
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, () => loadAllRooms())
-      .subscribe();
-
-    return () => supabase.removeChannel(channel);
-  }, [isAdmin]);
-  const sendAdminLogin = async (e) => {
+  const handleAdminEmailLogin = async (e) => {
     e.preventDefault();
     const target = loginInput.trim().toLowerCase();
     if (!target) return;
-    setSending(true);
-    const { error } = await supabase.auth.signInWithOtp({
-      email: target,
-      options: { emailRedirectTo: `${window.location.origin}/admin` }
-    });
-    setSending(false);
-    if (error) alert(error.message);
-    else setLinkSent(true);
-  };
+    setVerifyingLogin(true);
+    setLoginError("");
 
-  const copyLink = (roomId) => {
-    const url = `${window.location.origin}/?room=${roomId}`;
-    navigator.clipboard.writeText(url);
-    setCopiedId(roomId);
-    setTimeout(() => setCopiedId(""), 2000);
-  };
-
-  const markTicketResolved = async (room) => {
-    if (!window.confirm(`Mark support ticket for Room "${room.id}" as RESOLVED and notify the customer?`)) return;
-    setBusyRoomId(room.id);
-    const { error } = await supabase.from("messages").insert({
-      deal_id: room.id,
-      sender_role: "Admin",
-      sender_name: "Urjitam Admin",
-      sender_email: userEmail,
-      content: `✅ [TICKET RESOLVED] Your support ticket has been resolved by Urjitam Deal Shield Team (${userEmail}) on ${formatDateTime(new Date().toISOString())}.`
-    });
-    if (error) {
-      alert("Error marking ticket resolved: " + error.message);
-    } else {
-      await loadAllRooms();
+    const res = await checkAdminAccess(target);
+    if (!res.ok) {
+      setLoginError("Access Denied: This email ID is not listed in Urjitam Admin Team.");
+      setVerifyingLogin(false);
+      return;
     }
-    setBusyRoomId("");
+
+    localStorage.setItem("ds_verified_email", target);
+    setUserEmail(target);
+    setAdminName(res.name);
+    setIsAuthorized(true);
+    setVerifyingLogin(false);
   };
 
-  const buildTranscriptHtml = (room, label = "BACKUP") => {
-    const msgs = [...(messagesByDeal[room.id] || [])].reverse();
-    const rowsHtml = msgs.map((m) => `
-      <div style="border-bottom:1px solid #e2e8f0;padding:10px 0;">
-        <div style="font-size:12px;color:#475569;"><strong>${m.sender_name || "User"}</strong> (${m.sender_role}) • ${formatDateTime(m.created_at)}</div>
-        <div style="font-size:14px;color:#0f172a;margin-top:4px;white-space:pre-wrap;">${formatCleanPreview(m.content)}</div>
-        ${m.file_name ? `<div style="font-size:12px;color:#2563eb;margin-top:4px;">📎 Attachment: ${m.file_name} (${m.file_url || ""})</div>` : ""}
-      </div>
-    `).join("");
+  const handleSignOut = () => {
+    localStorage.removeItem("ds_verified_email");
+    setUserEmail("");
+    setIsAuthorized(false);
+    setOpenHeaderMenu(false);
+  };
+  const loadAdminTeam = async () => {
+    const { data } = await supabase.from("observer_team").select("*").order("created_at", { ascending: true });
+    setAdminTeamList(data || []);
+  };
 
-    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Deal Shield Record - ${room.id}</title></head>
+  const handleAddAdmin = async (e) => {
+    e.preventDefault();
+    const cleanEmail = newAdminEmail.trim().toLowerCase();
+    const cleanName = newAdminName.trim() || "Urjitam Admin";
+    if (!cleanEmail) return;
+
+    setSavingAdmin(true);
+    const { error } = await supabase.from("observer_team").upsert({
+      email: cleanEmail,
+      name: cleanName,
+      added_by: userEmail
+    });
+
+    if (error) {
+      alert("Could not add admin: " + error.message);
+    } else {
+      setNewAdminName("");
+      setNewAdminEmail("");
+      await loadAdminTeam();
+    }
+    setSavingAdmin(false);
+  };
+
+  const handleRemoveAdmin = async (targetEmail) => {
+    const clean = targetEmail.toLowerCase().trim();
+    if (MASTER_ADMINS.includes(clean)) {
+      alert("Master Admin accounts cannot be removed.");
+      return;
+    }
+    if (!window.confirm(`Remove Admin privileges for ${clean}?`)) return;
+    setSavingAdmin(true);
+    await supabase.from("observer_team").delete().eq("email", clean);
+    await loadAdminTeam();
+    setSavingAdmin(false);
+  };
+
+  const fetchAllDealsAndTelemetry = async () => {
+    setLoadingDeals(true);
+    const [{ data: dealsData }, { data: msgsData }] = await Promise.all([
+      supabase.from("deals").select("*").order("created_at", { ascending: false }),
+      supabase.from("messages").select("id, deal_id, sender_name, sender_role, content, file_name, file_url, created_at").order("created_at", { ascending: true })
+    ]);
+
+    const msgMap = {};
+    (msgsData || []).forEach((m) => {
+      if (!msgMap[m.deal_id]) msgMap[m.deal_id] = [];
+      msgMap[m.deal_id].push(m);
+    });
+
+    const enriched = (dealsData || []).map((d) => {
+      const roomMsgs = msgMap[d.id] || [];
+      const latestMsg = roomMsgs.length > 0 ? roomMsgs[roomMsgs.length - 1] : null;
+      const lastActivityIso = latestMsg ? latestMsg.created_at : d.created_at;
+      const inactivity = getInactivityInfo(lastActivityIso);
+
+      let ticketStatus = "none";
+      let latestTicketMsg = null;
+      let resolvedInfo = "";
+      let attentionReason = "";
+
+      for (const m of roomMsgs) {
+        const txt = String(m.content || "");
+        const upper = txt.toUpperCase();
+        if (upper.includes("[SUPPORT TICKET]")) {
+          ticketStatus = "open";
+          latestTicketMsg = m;
+          attentionReason = "🎫 Support Ticket Raised";
+        } else if (upper.includes("URJITAM") || upper.includes("ADMIN") || upper.includes("DISPUTE") || upper.includes("HELP")) {
+          if (m.sender_role !== "System" && m.sender_role !== "Admin" && ticketStatus !== "open") {
+            ticketStatus = "open";
+            latestTicketMsg = m;
+            attentionReason = "⚠️ Mentioned Urjitam / Help";
+          }
+        }
+        if (upper.includes("[TICKET RESOLVED]")) {
+          ticketStatus = "resolved";
+          resolvedInfo = txt.replace("[TICKET RESOLVED]", "").trim();
+          attentionReason = "";
+        }
+      }
+
+      const needsAdminAttention = ticketStatus === "open";
+      const ticketDetails = latestTicketMsg ? parseTicketDetails(latestTicketMsg.content) : null;
+
+      return {
+        ...d,
+        totalMessages: roomMsgs.length,
+        roomMessages: roomMsgs,
+        latestMsg,
+        lastActivityIso,
+        inactivity,
+        needsAdminAttention,
+        attentionReason,
+        ticketStatus,
+        ticketDetails,
+        resolvedInfo
+      };
+    });
+
+    setDeals(enriched);
+    setLoadingDeals(false);
+  };
+
+  useEffect(() => {
+    if (!isAuthorized) return;
+    fetchAllDealsAndTelemetry();
+    loadAdminTeam();
+
+    const channel = supabase.channel("admin-command-live")
+      .on("postgres_changes", { event: "*", schema: "public", table: "deals" }, () => fetchAllDealsAndTelemetry())
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, () => fetchAllDealsAndTelemetry())
+      .subscribe();
+
+    return () => supabase.removeChannel(channel);
+  }, [isAuthorized]);
+  const buildBackupHtml = (room, label = "Audit Transcript") => {
+    const msgs = (room.roomMessages || []).filter((m) => {
+      const c = String(m.content || "");
+      return !c.startsWith("[PIN_MSG]") && !c.startsWith("[UNPIN_MSG]");
+    });
+
+    const rowsHtml = msgs.map((m) => {
+      const cleanBody = formatCleanPreview(m.content);
+      return `
+        <div style="border-bottom:1px solid #e2e8f0;padding:10px 0;">
+          <div style="font-size:12px;color:#475569;"><strong>${m.sender_name || "Participant"}</strong> (${m.sender_role}) • ${formatDateTime(m.created_at)}</div>
+          <div style="font-size:14px;color:#0f172a;margin-top:4px;white-space:pre-wrap;">${cleanBody}</div>
+          ${m.file_name ? `<div style="font-size:12px;color:#2563eb;margin-top:4px;">📎 File: ${m.file_name} (${m.file_url || ""})</div>` : ""}
+        </div>
+      `;
+    }).join("");
+
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Deal Shield ${label} - ${room.id}</title></head>
       <body style="font-family:Arial,sans-serif;max-width:800px;margin:30px auto;padding:20px;color:#0f172a;">
-        <h2 style="color:#1d4ed8;margin-bottom:4px;">🛡️ Urjitam Deal Shield — Official Audit Transcript (${label})</h2>
-        <p style="font-size:13px;color:#475569;"><strong>Room ID:</strong> ${room.id} | <strong>Created:</strong> ${formatDateTime(room.created_at)}</p>
-        <p style="font-size:13px;color:#475569;"><strong>Backup Generated:</strong> ${formatDateTime(new Date().toISOString())}</p>
-        <p style="font-size:13px;color:#475569;"><strong>Party A:</strong> ${room.customer_name || ""} (${room.customer_email || ""}) | <strong>Party B:</strong> ${room.party_b_name || ""} (${room.party_b_email || ""})</p>
+        <h2 style="color:#1d4ed8;margin-bottom:4px;">🛡️ Urjitam Deal Shield — ${label}</h2>
+        <p style="font-size:13px;color:#475569;"><strong>Project:</strong> ${room.title || room.id} | <strong>Room ID:</strong> ${room.id} | <strong>Status:</strong> ${String(room.status || "pending").toUpperCase()} | <strong>Generated:</strong> ${formatDateTime(new Date().toISOString())}</p>
+        <p style="font-size:13px;color:#475569;"><strong>Party A:</strong> ${room.customer_name || "Party A"} | <strong>Party B:</strong> ${room.party_b_name || "Party B"}</p>
         <hr style="margin:18px 0;border:none;border-top:2px solid #1d4ed8;" />
         ${rowsHtml || "<p>No messages recorded in this room.</p>"}
       </body></html>`;
   };
 
-  const downloadOfflineTranscript = (room, label = "Backup") => {
-    const htmlDoc = buildTranscriptHtml(room, label);
+  const downloadOfflineTranscript = (room, label = "Audit Transcript") => {
+    const htmlDoc = buildBackupHtml(room, label);
     const blob = new Blob([htmlDoc], { type: "text/html" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `DealShield_${room.id}_${label}.html`;
+    a.download = `DealShield_${room.id}_${label.replace(/\s+/g, "_")}.html`;
     a.click();
-    return blob;
   };
 
-  const changeRoomStatus = async (room, nextStatus) => {
-    const labels = {
-      active: "ACTIVATE / RESTORE",
-      closed: "CLOSE & LOCK (with Automatic Cloud & Local Backup)",
-      archived: "ARCHIVE (Move to Archived Vault)"
-    };
-    if (!window.confirm(`Are you sure you want to ${labels[nextStatus]} Room "${room.id}"?`)) return;
+  const uploadCloudBackup = async (room, reasonTag) => {
+    const htmlDoc = buildBackupHtml(room, `${reasonTag} Backup`);
+    const blob = new Blob([htmlDoc], { type: "text/html" });
+    const path = `backups/${room.id}_${reasonTag}_${Date.now()}.html`;
+    await supabase.storage.from("deal-files").upload(path, blob, { contentType: "text/html", upsert: true });
+  };
 
+  const markTicketResolved = async (room) => {
     setBusyRoomId(room.id);
-
-    if (nextStatus === "closed") {
-      const blob = downloadOfflineTranscript(room, "CLOSED");
-      const closeBackupPath = `backups/DealShield_${room.id}_CLOSED_${Date.now()}.html`;
-      await supabase.storage.from("deal-files").upload(closeBackupPath, blob, { contentType: "text/html", upsert: true });
-    }
-
-    const { error } = await supabase.from("deals").update({ status: nextStatus }).eq("id", room.id);
-    if (error) {
-      alert("Error updating room: " + error.message);
-      setBusyRoomId("");
-      return;
-    }
-
+    // Display ONLY Admin's Name (no email ID exposed in chat room)
+    const displayAdmin = adminName || "Urjitam Admin";
     await supabase.from("messages").insert({
       deal_id: room.id,
       sender_role: "System",
-      sender_name: "Deal Shield Admin",
+      sender_name: displayAdmin,
       sender_email: userEmail,
-      content: `🛡️ Room status set to ${nextStatus.toUpperCase()} by Urjitam Admin (${userEmail}).`
+      content: `[TICKET RESOLVED] Support ticket resolved by ${displayAdmin} on ${formatDateTime(new Date().toISOString())}.`
     });
+    await fetchAllDealsAndTelemetry();
+    setBusyRoomId("");
+  };
 
-    await loadAllRooms();
+  const changeRoomStatus = async (room, newStatus) => {
+    setBusyRoomId(room.id);
+    setOpenRowMenuId("");
+    if (newStatus === "closed" || newStatus === "archived") {
+      await uploadCloudBackup(room, newStatus.toUpperCase());
+    }
+    const { error } = await supabase.from("deals").update({ status: newStatus }).eq("id", room.id);
+    if (!error) {
+      await supabase.from("messages").insert({
+        deal_id: room.id,
+        sender_role: "System",
+        sender_name: "Deal Shield",
+        sender_email: userEmail,
+        content: `🛡️ Room status updated to ${newStatus.toUpperCase()} by ${adminName || "Urjitam Admin"}.`
+      });
+      await fetchAllDealsAndTelemetry();
+    } else {
+      alert("Status update failed: " + error.message);
+    }
     setBusyRoomId("");
   };
 
   const executeDeleteWithAutoBackup = async () => {
-    const room = deleteModalRoom;
-    if (!room || deleteConfirmText.trim().toUpperCase() !== "DELETE") return;
+    if (!deleteModalRoom) return;
+    if (deleteConfirmText.trim().toUpperCase() !== "DELETE") return;
 
-    setBusyRoomId(room.id);
-    try {
-      const htmlDoc = buildTranscriptHtml(room, "DELETED");
-      const blob = new Blob([htmlDoc], { type: "text/html" });
+    const target = deleteModalRoom;
+    setBusyRoomId(target.id);
 
-      const backupPath = `backups/DealShield_${room.id}_DELETED_${Date.now()}.html`;
-      const { error: uploadErr } = await supabase.storage
-        .from("deal-files")
-        .upload(backupPath, blob, { contentType: "text/html", upsert: true });
+    await uploadCloudBackup(target, "DELETED");
+    downloadOfflineTranscript(target, "Final_Deleted_Backup");
 
-      if (uploadErr) {
-        alert("Cloud backup failed, deletion cancelled for safety: " + uploadErr.message);
-        setBusyRoomId("");
-        return;
-      }
+    await supabase.from("messages").delete().eq("deal_id", target.id);
+    const { error } = await supabase.from("deals").delete().eq("id", target.id);
 
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `DealShield_${room.id}_DELETED_Backup.html`;
-      a.click();
-
-      await supabase.from("messages").delete().eq("deal_id", room.id);
-      const { error: delErr } = await supabase.from("deals").delete().eq("id", room.id);
-      if (delErr) {
-        alert("Backup saved, but room delete failed: " + delErr.message);
-      } else {
-        setDeleteModalRoom(null);
-        setDeleteConfirmText("");
-        alert(`✓ Automatic backup saved to Supabase Storage (${backupPath}) & downloaded locally. Room deleted.`);
-        await loadAllRooms();
-      }
-    } catch (err) {
-      alert("Backup/Delete error: " + err.message);
-    }
     setBusyRoomId("");
+    setDeleteModalRoom(null);
+    setDeleteConfirmText("");
+
+    if (error) {
+      alert("Could not delete room: " + error.message);
+    } else {
+      await fetchAllDealsAndTelemetry();
+    }
   };
-  const enrichedDeals = deals.map((deal) => {
-    const roomMsgs = messagesByDeal[deal.id] || [];
-    const visibleMsgs = roomMsgs.filter((m) => {
-      const c = String(m.content || "");
-      return !c.startsWith("[PIN_MSG]") && !c.startsWith("[UNPIN_MSG]");
-    });
-    const latestMsg = visibleMsgs[0] || null;
-    const lastActivityIso = latestMsg?.created_at || deal.last_active_at || deal.created_at;
-    const inactivity = getInactivityInfo(lastActivityIso);
 
-    let needsAdminAttention = false;
-    let attentionReason = "";
-    let attentionSender = "";
-    let ticketDetails = null;
-    let ticketStatus = "none";
-    let resolvedInfo = "";
-
-    for (const m of visibleMsgs) {
-      const txt = String(m.content || "");
-      if (txt.includes("[TICKET RESOLVED]")) {
-        if (ticketStatus === "none") {
-          ticketStatus = "resolved";
-          resolvedInfo = txt.replace("✅ [TICKET RESOLVED]", "").replace("[TICKET RESOLVED]", "").trim();
-        }
-        continue;
-      }
-
-      if (txt.includes("[SUPPORT TICKET]") || txt.includes("[SUPPORT REQUEST]") || /@urjitam_admin|@admin/i.test(txt)) {
-        if (txt.includes("[SUPPORT TICKET]") && !ticketDetails) {
-          const companyMatch = txt.match(/Company:\s*(.+)/);
-          const emailMatch = txt.match(/Email:\s*(.+)/);
-          const phoneMatch = txt.match(/Phone:\s*(.+)/);
-          const queryMatch = txt.match(/Query:\s*([\s\S]+)/);
-          ticketDetails = {
-            company: companyMatch?.[1]?.trim() || "Not Specified",
-            email: emailMatch?.[1]?.trim() || m.sender_email || "",
-            phone: phoneMatch?.[1]?.trim() || "",
-            query: queryMatch?.[1]?.trim() || txt,
-            submittedAt: formatDateTime(m.created_at)
-          };
-        }
-
-        if (ticketStatus === "none" && deal.status !== "archived") {
-          ticketStatus = "open";
-          needsAdminAttention = true;
-          attentionReason = txt.includes("[SUPPORT TICKET]")
-            ? "🎫 Support Ticket"
-            : txt.includes("[SUPPORT REQUEST]")
-            ? "🚨 Support Request"
-            : "🔔 Mentioned @Admin";
-          attentionSender = m.sender_name || m.sender_email || "Participant";
-        }
-        break;
-      }
-    }
-
-    const dealValuesString = Object.values(deal)
-      .filter((v) => v !== null && v !== undefined && typeof v !== "object")
-      .join(" ");
-    const msgsTextString = visibleMsgs
-      .map((m) => `${m.sender_name || ""} ${m.sender_email || ""} ${m.content || ""} ${m.file_name || ""}`)
-      .join(" ");
-    const originUrl = typeof window !== "undefined" ? `${window.location.origin}/?room=${deal.id}` : `/?room=${deal.id}`;
-
-    const fullSearchIndex = `${originUrl} /?room=${deal.id} ${dealValuesString} ${msgsTextString}`.toLowerCase();
-
-    return {
-      ...deal,
-      latestMsg,
-      lastActivityIso,
-      inactivity,
-      needsAdminAttention,
-      attentionReason,
-      attentionSender,
-      ticketDetails,
-      ticketStatus,
-      resolvedInfo,
-      totalMessages: visibleMsgs.length,
-      fullSearchIndex
-    };
-  }).sort((a, b) => {
-    if (a.needsAdminAttention !== b.needsAdminAttention) {
-      return a.needsAdminAttention ? -1 : 1;
-    }
-    return new Date(b.lastActivityIso).getTime() - new Date(a.lastActivityIso).getTime();
-  });
-
-  const nonArchivedDeals = enrichedDeals.filter((d) => d.status !== "archived");
-  const activeDealsCount = nonArchivedDeals.filter((d) => d.status === "active").length;
-  const inactiveDealsCount = nonArchivedDeals.filter((d) => d.inactivity.isStale).length;
-  const archivedDeals = enrichedDeals.filter((d) => d.status === "archived");
-  const priorityCount = nonArchivedDeals.filter((d) => d.needsAdminAttention).length;
-  const resolvedTicketsCount = enrichedDeals.filter((d) => d.ticketStatus === "resolved").length;
-
-  const cleanedSearch = normalizeSearchQuery(searchQuery);
-
-  const visibleDeals = enrichedDeals.filter((d) => {
-    if (cleanedSearch) {
-      if (filterTab === "archived" && d.status !== "archived") return false;
-      return d.fullSearchIndex.includes(cleanedSearch);
-    }
-
-    if (filterTab === "archived") return d.status === "archived";
-    if (filterTab === "resolved") return d.ticketStatus === "resolved";
-    if (d.status === "archived") return false;
-    if (filterTab === "priority" && !d.needsAdminAttention) return false;
-    if (filterTab === "active" && d.status !== "active") return false;
-    if (filterTab === "inactive" && !d.inactivity.isStale) return false;
-    return true;
-  });
-
-  const exportVisibleDealsCsv = () => {
-    const esc = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
-    const headers = [
-      "Room ID",
-      "Room Link",
-      "Room Status",
-      "Activity Status",
-      "Party A Name",
-      "Party A Email",
-      "Party B Name",
-      "Party B Email",
-      "Ticket Status",
-      "Ticket Company",
-      "Ticket Email",
-      "Ticket Phone",
-      "Ticket Query",
-      "Resolution Log",
-      "Created At"
-    ];
-
-    const rows = visibleDeals.map((r) => [
-      r.id,
-      `${window.location.origin}/?room=${r.id}`,
-      String(r.status || "pending").toUpperCase(),
-      r.inactivity.label,
-      r.customer_name || "",
-      r.customer_email || "",
-      r.party_b_name || "",
-      r.party_b_email || "",
-      r.ticketStatus.toUpperCase(),
-      r.ticketDetails?.company || "",
-      r.ticketDetails?.email || "",
-      r.ticketDetails?.phone || "",
-      r.ticketDetails?.query || "",
-      r.resolvedInfo || "",
-      formatDateTime(r.created_at)
-    ].map(esc).join(","));
-
-    const csvContent = "\uFEFF" + [headers.map(esc).join(","), ...rows].join("\n");
+  const exportAllDealsCsv = () => {
+    const headers = ["Room ID", "Project Name", "Status", "Party A", "Party B", "Total Messages", "Ticket Status", "Created At", "Last Activity"];
+    const rows = deals.map((d) => [
+      d.id,
+      d.title || "",
+      d.status || "pending",
+      d.customer_name || "",
+      d.party_b_name || "",
+      d.totalMessages,
+      d.ticketStatus,
+      formatDateTime(d.created_at),
+      formatDateTime(d.lastActivityIso)
+    ]);
+    const csvContent = [headers, ...rows].map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `DealShield_${filterTab.toUpperCase()}_Report_${Date.now()}.csv`;
+    a.download = `Urjitam_DealShield_AdminReport_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
+  };
+
+  const copyLink = (id) => {
+    navigator.clipboard.writeText(`${window.location.origin}/?room=${id}`);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(""), 2000);
   };
   const isLight = theme === "light";
 
   const ADMIN_STYLES = `
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { background: ${isLight ? "#f1f5f9" : "#060e21"}; color: ${isLight ? "#0f172a" : "#f1f5f9"}; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    .adm-wrap { max-width: 1180px; margin: 0 auto; padding: 24px 16px 60px; }
-    .adm-topbar { background: ${isLight ? "linear-gradient(135deg, #1e3a8a 0%, #2563eb 70%, #0284c7 100%)" : "linear-gradient(135deg, #0b2254 0%, #1d4ed8 70%, #0284c7 100%)"}; color: #ffffff; border-radius: 18px; padding: 22px 26px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; box-shadow: ${isLight ? "0 14px 32px rgba(30, 58, 138, 0.18)" : "0 18px 45px rgba(2, 8, 23, 0.7)"}; margin-bottom: 20px; }
-    .adm-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
-    .adm-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
-    .adm-tab { background: ${isLight ? "#ffffff" : "#0d1d3d"}; border: 1px solid ${isLight ? "#cbd5e1" : "#234275"}; color: ${isLight ? "#334155" : "#cbd5e1"}; padding: 8px 13px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .adm-shell { min-height: 100vh; max-width: 1200px; margin: 0 auto; padding: 24px 18px 60px; }
+    .adm-banner { background: ${isLight ? "linear-gradient(135deg, #1e3a8a 0%, #2563eb 75%, #0284c7 100%)" : "linear-gradient(135deg, #0b2254 0%, #1d4ed8 75%, #0284c7 100%)"}; border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 20px; padding: 22px 26px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 22px; box-shadow: ${isLight ? "0 14px 30px rgba(30, 58, 138, 0.18)" : "0 18px 45px rgba(2, 8, 23, 0.7)"}; position: relative; z-index: 40; }
+    .adm-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .adm-stat-card { background: ${isLight ? "#ffffff" : "#0b1833"}; border: 1px solid ${isLight ? "#cbd5e1" : "#1e3a6e"}; border-radius: 14px; padding: 15px 16px; box-shadow: ${isLight ? "0 4px 12px rgba(15, 23, 42, 0.04)" : "none"}; }
+    .adm-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .adm-tabs { display: flex; flex-wrap: wrap; gap: 7px; }
+    .adm-tab { background: ${isLight ? "#ffffff" : "#0b1833"}; border: 1px solid ${isLight ? "#cbd5e1" : "#1e3a6e"}; color: ${isLight ? "#475569" : "#93c5fd"}; padding: 8px 13px; border-radius: 10px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
     .adm-tab.active { background: #2563eb; border-color: #3b82f6; color: #ffffff; }
-    .adm-search-box { position: relative; display: flex; align-items: center; flex: 1; min-width: 260px; max-width: 420px; }
-    .adm-search { width: 100%; background: ${isLight ? "#ffffff" : "#0a162e"}; border: 1.5px solid ${isLight ? "#cbd5e1" : "#2d5599"}; color: ${isLight ? "#0f172a" : "#f8fafc"}; padding: 10px 36px 10px 14px; border-radius: 10px; font-size: 13px; outline: none; }
-    .adm-search:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18); }
-    .adm-clear-btn { position: absolute; right: 10px; background: none; border: none; color: ${isLight ? "#64748b" : "#94a3b8"}; font-size: 15px; cursor: pointer; }
-    .adm-list { display: flex; flex-direction: column; gap: 12px; }
-    .adm-row { background: ${isLight ? "#ffffff" : "#0b1833"}; border: 1px solid ${isLight ? "#cbd5e1" : "#1e3a6e"}; border-radius: 16px; padding: 16px 20px; display: grid; grid-template-columns: minmax(250px, 1.35fr) minmax(280px, 1.55fr) minmax(240px, 1.15fr); gap: 16px; align-items: center; transition: border-color 0.2s; box-shadow: ${isLight ? "0 2px 8px rgba(15,23,42,0.04)" : "none"}; }
-    .adm-row:hover { border-color: #2563eb; }
-    .adm-row.priority { background: ${isLight ? "linear-gradient(90deg, rgba(254, 226, 226, 0.85) 0%, #ffffff 45%)" : "linear-gradient(90deg, rgba(220, 38, 38, 0.16) 0%, #0e1f42 45%)"}; border: 1.5px solid #ef4444; box-shadow: 0 0 24px rgba(239, 68, 68, 0.14); }
-    .adm-row.ticket-expanded { grid-template-columns: 1fr; align-items: stretch; }
-    @media (max-width: 960px) { .adm-row { grid-template-columns: 1fr; } }
-    .adm-pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
-    .adm-btn { background: ${isLight ? "#f1f5f9" : "#163163"}; border: 1px solid ${isLight ? "#cbd5e1" : "#2d5599"}; color: ${isLight ? "#1e293b" : "#e0f2fe"}; padding: 7px 11px; border-radius: 9px; font-size: 12px; font-weight: 600; text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-    .adm-btn:hover { background: #2563eb; border-color: #3b82f6; color: #fff; }
+    .adm-search { background: ${isLight ? "#ffffff" : "#0b1833"}; border: 1.5px solid ${isLight ? "#cbd5e1" : "#234275"}; color: ${isLight ? "#0f172a" : "#f8fafc"}; padding: 9px 14px; border-radius: 10px; font-size: 13px; min-width: 260px; outline: none; }
+    .adm-search:focus { border-color: #2563eb; }
+    .adm-card { background: ${isLight ? "#ffffff" : "#0b1833"}; border: 1px solid ${isLight ? "#cbd5e1" : "#1e3a6e"}; border-radius: 16px; padding: 18px 20px; margin-bottom: 14px; box-shadow: ${isLight ? "0 4px 14px rgba(15, 23, 42, 0.05)" : "none"}; position: relative; }
+    .adm-card.alert { border-color: rgba(245, 158, 11, 0.7); box-shadow: 0 0 24px rgba(245, 158, 11, 0.14); }
+    .adm-card.stale { border-color: rgba(239, 68, 68, 0.55); }
+    .adm-btn { background: ${isLight ? "#f8fafc" : "#163163"}; border: 1px solid ${isLight ? "#cbd5e1" : "#2d5599"}; color: ${isLight ? "#1e293b" : "#e0f2fe"}; padding: 7px 12px; border-radius: 9px; font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; }
+    .adm-btn:hover { background: #2563eb; border-color: #3b82f6; color: #ffffff; }
     .adm-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .adm-btn-primary { background: #2563eb; border-color: #3b82f6; color: #fff; }
-    .adm-btn-green { background: ${isLight ? "#dcfce7" : "rgba(16, 185, 129, 0.18)"}; border-color: ${isLight ? "#86efac" : "rgba(52, 211, 153, 0.45)"}; color: ${isLight ? "#15803d" : "#6ee7b7"}; }
-    .adm-btn-green:hover { background: #059669; color: #fff; }
-    .adm-btn-amber { background: ${isLight ? "#fef3c7" : "rgba(245, 158, 11, 0.18)"}; border-color: ${isLight ? "#fcd34d" : "rgba(251, 191, 36, 0.45)"}; color: ${isLight ? "#b45309" : "#fcd34d"}; }
-    .adm-btn-amber:hover { background: #d97706; color: #fff; }
-    .adm-btn-red { background: ${isLight ? "#fee2e2" : "rgba(239, 68, 68, 0.18)"}; border-color: ${isLight ? "#fca5a5" : "rgba(248, 113, 113, 0.45)"}; color: ${isLight ? "#b91c1c" : "#fca5a5"}; }
-    .adm-btn-red:hover { background: #dc2626; color: #fff; }
+    .adm-btn-header { background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.28); color: #ffffff; padding: 8px 13px; border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+    .adm-btn-header:hover { background: rgba(255, 255, 255, 0.24); }
+    .adm-dropdown { position: absolute; right: 0; top: calc(100% + 6px); min-width: 225px; background: ${isLight ? "#ffffff" : "#0b1833"}; border: 1.5px solid ${isLight ? "#cbd5e1" : "#2d5599"}; border-radius: 13px; padding: 7px; box-shadow: 0 18px 42px rgba(2, 8, 23, 0.55); z-index: 95; display: flex; flex-direction: column; gap: 3px; }
+    .adm-dd-item { width: 100%; background: transparent; border: none; color: ${isLight ? "#0f172a" : "#e2e8f0"}; padding: 9px 11px; border-radius: 8px; font-size: 12.5px; font-weight: 600; text-align: left; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; text-decoration: none; }
+    .adm-dd-item:hover { background: ${isLight ? "#eff6ff" : "#163163"}; color: ${isLight ? "#1d4ed8" : "#ffffff"}; }
+    .adm-badge { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; padding: 3px 9px; border-radius: 999px; }
+    .adm-input { width: 100%; background: ${isLight ? "#f8fafc" : "#081226"}; border: 1.5px solid ${isLight ? "#cbd5e1" : "#2d5599"}; color: ${isLight ? "#0f172a" : "#f8fafc"}; padding: 10px 13px; border-radius: 10px; font-size: 13.5px; outline: none; }
   `;
 
   if (authLoading) {
     return (
       <div style={{ minHeight: "100vh", background: isLight ? "#f1f5f9" : "#060e21", color: isLight ? "#1d4ed8" : "#93c5fd", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        Loading Admin Console...
+        Loading Urjitam Admin Command Center...
       </div>
     );
   }
 
-  if (!userEmail) {
+  if (!userEmail || !isAuthorized) {
     return (
       <>
         <style>{ADMIN_STYLES}</style>
         <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
-          <div style={{ width: "100%", maxWidth: 400, background: isLight ? "#ffffff" : "#0b1833", border: `1px solid ${isLight ? "#cbd5e1" : "#234275"}`, borderRadius: 18, padding: 28 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-              <h2 style={{ fontSize: 18 }}>🛡️ Urjitam Admin</h2>
+          <div style={{ background: isLight ? "#ffffff" : "#0b1833", border: `1px solid ${isLight ? "#cbd5e1" : "#1e3a6e"}`, borderRadius: 18, padding: 28, maxWidth: 420, width: "100%", boxShadow: "0 18px 45px rgba(2, 8, 23, 0.35)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+              <h2 style={{ fontSize: 20, fontWeight: 800 }}>🛡️ Admin Command Center</h2>
               <button type="button" onClick={() => toggleThemeMode(isLight ? "dark" : "light")} className="adm-btn">
                 {isLight ? "🌙 Dark" : "☀️ Light"}
               </button>
             </div>
-            <p style={{ fontSize: 13, color: isLight ? "#475569" : "#93c5fd", marginBottom: 18 }}>Sign in with an authorized Urjitam Admin email.</p>
-            {linkSent ? (
-              <p style={{ fontSize: 13, color: isLight ? "#15803d" : "#6ee7b7" }}>✓ Verification link sent to <strong>{loginInput}</strong>. Click it to open the Admin Console.</p>
-            ) : (
-              <form onSubmit={sendAdminLogin} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                <input type="email" required value={loginInput} onChange={(e) => setLoginInput(e.target.value)} placeholder="Admin email address..." className="adm-search" />
-                <button disabled={sending} type="submit" className="adm-btn adm-btn-primary" style={{ justifyContent: "center", padding: 11 }}>
-                  {sending ? "Sending Link..." : "Send Admin Login Link"}
-                </button>
-              </form>
+            <p style={{ fontSize: 13, color: isLight ? "#475569" : "#93c5fd", marginBottom: 16 }}>
+              Enter your authorized Urjitam Admin email ID for instant console access.
+            </p>
+            {loginError && (
+              <div style={{ background: "rgba(239, 68, 68, 0.14)", border: "1px solid #ef4444", color: isLight ? "#b91c1c" : "#fca5a5", padding: "10px 12px", borderRadius: 10, fontSize: 12.5, marginBottom: 14 }}>
+                {loginError}
+              </div>
             )}
+            <form onSubmit={handleAdminEmailLogin} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <input
+                type="email"
+                required
+                value={loginInput}
+                onChange={(e) => setLoginInput(e.target.value)}
+                placeholder="admin@urjitamgroup.com"
+                className="adm-input"
+              />
+              <button disabled={verifyingLogin} type="submit" style={{ background: "#2563eb", color: "#fff", border: "none", padding: 12, borderRadius: 10, fontWeight: 700, cursor: "pointer", fontSize: 14 }}>
+                {verifyingLogin ? "Verifying..." : "Enter Admin Console →"}
+              </button>
+            </form>
           </div>
         </div>
       </>
     );
   }
 
-  if (!isAdmin) {
+  const totalCount = deals.length;
+  const activeCount = deals.filter((d) => d.status === "active").length;
+  const attentionCount = deals.filter((d) => d.needsAdminAttention).length;
+  const staleCount = deals.filter((d) => d.inactivity.isStale && d.status !== "closed" && d.status !== "archived").length;
+  const closedCount = deals.filter((d) => d.status === "closed" || d.status === "archived").length;
+
+  const filteredDeals = deals.filter((d) => {
+    if (filterTab === "attention" && !d.needsAdminAttention) return false;
+    if (filterTab === "active" && d.status !== "active") return false;
+    if (filterTab === "stale" && (!d.inactivity.isStale || d.status === "closed" || d.status === "archived")) return false;
+    if (filterTab === "closed" && d.status !== "closed" && d.status !== "archived") return false;
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
     return (
-      <div style={{ minHeight: "100vh", background: isLight ? "#f1f5f9" : "#060e21", color: "#ef4444", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12 }}>
-        <h3>Access Restricted</h3>
-        <p style={{ color: isLight ? "#475569" : "#94a3b8", fontSize: 13 }}>{userEmail} is not listed as a Deal Shield Admin.</p>
-        <button onClick={() => supabase.auth.signOut()} style={{ padding: "8px 14px", borderRadius: 8, cursor: "pointer" }}>Sign Out</button>
-      </div>
+      d.id?.toLowerCase().includes(q) ||
+      d.title?.toLowerCase().includes(q) ||
+      d.customer_name?.toLowerCase().includes(q) ||
+      d.party_b_name?.toLowerCase().includes(q)
     );
-  }
+  });
+
   return (
     <>
       <style>{ADMIN_STYLES}</style>
-      <div className="adm-wrap">
-        <div className="adm-topbar">
+      <div className="adm-shell" onClick={() => { setOpenHeaderMenu(false); setOpenRowMenuId(""); }}>
+        <div className="adm-banner">
           <div>
-            <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "#bae6fd" }}>
-              🛡️ Urjitam Deal Shield • Master Command Center
+            <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", color: "#bae6fd" }}>
+              🛡️ URJITAM DEAL SHIELD — SUPERVISOR CONSOLE
             </span>
-            <h1 style={{ fontSize: 22, fontWeight: 800, marginTop: 4 }}>All Deal Rooms &amp; Priority Support Queue</h1>
-            <p style={{ fontSize: 12, color: "#dbeafe", marginTop: 4 }}>
-              Admin: <strong>{userEmail}</strong> • Active: <strong>{activeDealsCount}</strong> • Open Tickets: <strong>{priorityCount}</strong> • Resolved: <strong>{resolvedTicketsCount}</strong> • Inactive 48h+: <strong>{inactiveDealsCount}</strong> • Archived: <strong>{archivedDeals.length}</strong>
+            <h1 style={{ fontSize: 22, fontWeight: 800, color: "#ffffff", marginTop: 3 }}>
+              Admin Command Center
+            </h1>
+            <p style={{ fontSize: 12.5, color: "#e0f2fe", marginTop: 3 }}>
+              Signed in as <strong>{adminName}</strong> • Real-time deal monitoring &amp; support triage
             </p>
           </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-            <div style={{ display: "inline-flex", background: "rgba(0,0,0,0.22)", borderRadius: 10, padding: 3, border: "1px solid rgba(255,255,255,0.2)" }}>
-              <button
-                type="button"
-                onClick={() => toggleThemeMode("light")}
-                style={{
-                  background: isLight ? "#ffffff" : "transparent",
-                  color: isLight ? "#1e3a8a" : "#e0f2fe",
-                  border: "none",
-                  borderRadius: 7,
-                  padding: "5px 10px",
-                  fontSize: 11,
-                  fontWeight: 700,
-                  cursor: "pointer"
-                }}
-              >
-                ☀️ Light
-              </button>
-              <button
-                type="button"
-                onClick={() => toggleThemeMode("dark")}
-                style={{
-                  background: !isLight ? "#0f172a" : "transparent",
-                  color: !isLight ? "#38bdf8" : "#ffffff",
-                  border: "none",
-                  borderRadius: 7,
-                  padding: "5px 10px",
-                  fontSize: 11,
-                  fontWeight: 700,
-                  cursor: "pointer"
-                }}
-              >
-                🌙 Dark
-              </button>
-            </div>
 
-            <button
-              type="button"
-              onClick={() =>
-                setBackupConfirmModal({
-                  title: "Download Admin CSV Report?",
-                  fileType: `Excel CSV Backup (${visibleDeals.length} Rooms)`,
-                  description: `This will export all visible room details, party records, and ticket logs for the "${filterTab.toUpperCase()}" view to your device.`,
-                  onConfirm: () => exportVisibleDealsCsv()
-                })
-              }
-              className="adm-btn adm-btn-green"
-              title="Download current view as Excel CSV"
-            >
-              📊 Export CSV ({visibleDeals.length})
+          {/* Clean Dropdown Menu for Admin Tools (#6) */}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }} onClick={(e) => e.stopPropagation()}>
+            <button type="button" onClick={fetchAllDealsAndTelemetry} className="adm-btn-header">
+              ↻ Refresh
             </button>
-            <button onClick={loadAllRooms} className="adm-btn">↻ Refresh</button>
-            <button onClick={() => supabase.auth.signOut()} className="adm-btn">Sign Out</button>
+            <a href="/" className="adm-btn-header">
+              + New Deal Room
+            </a>
+
+            <div style={{ position: "relative" }}>
+              <button
+                type="button"
+                onClick={() => setOpenHeaderMenu(!openHeaderMenu)}
+                className="adm-btn-header"
+              >
+                🛠️ Admin Tools ▾
+              </button>
+              {openHeaderMenu && (
+                <div className="adm-dropdown">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenHeaderMenu(false);
+                      loadAdminTeam();
+                      setAdminModalOpen(true);
+                    }}
+                    className="adm-dd-item"
+                  >
+                    <span>👑 Manage Admins ({adminTeamList.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenHeaderMenu(false);
+                      setBackupConfirmModal({ type: "csv" });
+                    }}
+                    className="adm-dd-item"
+                  >
+                    <span>📊 Export CSV Report</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      toggleThemeMode(isLight ? "dark" : "light");
+                      setOpenHeaderMenu(false);
+                    }}
+                    className="adm-dd-item"
+                  >
+                    <span>{isLight ? "🌙 Switch to Dark Theme" : "☀️ Switch to Light Theme"}</span>
+                  </button>
+                  <button type="button" onClick={handleSignOut} className="adm-dd-item" style={{ color: "#ef4444" }}>
+                    <span>🚪 Sign Out</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="adm-stats">
+          <div className="adm-stat-card">
+            <div style={{ fontSize: 11, color: isLight ? "#475569" : "#93c5fd", textTransform: "uppercase" }}>Total Deal Rooms</div>
+            <div style={{ fontSize: 25, fontWeight: 800, color: isLight ? "#0f172a" : "#fff", marginTop: 4 }}>{totalCount}</div>
+          </div>
+          <div className="adm-stat-card">
+            <div style={{ fontSize: 11, color: "#10b981", textTransform: "uppercase" }}>Active Deals</div>
+            <div style={{ fontSize: 25, fontWeight: 800, color: "#10b981", marginTop: 4 }}>{activeCount}</div>
+          </div>
+          <div className="adm-stat-card">
+            <div style={{ fontSize: 11, color: "#f59e0b", textTransform: "uppercase" }}>Open Tickets / Alerts</div>
+            <div style={{ fontSize: 25, fontWeight: 800, color: "#f59e0b", marginTop: 4 }}>{attentionCount}</div>
+          </div>
+          <div className="adm-stat-card">
+            <div style={{ fontSize: 11, color: "#ef4444", textTransform: "uppercase" }}>Inactive (3d+)</div>
+            <div style={{ fontSize: 25, fontWeight: 800, color: "#ef4444", marginTop: 4 }}>{staleCount}</div>
+          </div>
+          <div className="adm-stat-card">
+            <div style={{ fontSize: 11, color: "#64748b", textTransform: "uppercase" }}>Closed / Archived</div>
+            <div style={{ fontSize: 25, fontWeight: 800, color: isLight ? "#334155" : "#cbd5e1", marginTop: 4 }}>{closedCount}</div>
           </div>
         </div>
 
         <div className="adm-controls">
           <div className="adm-tabs">
-            <button onClick={() => setFilterTab("all")} className={`adm-tab ${filterTab === "all" ? "active" : ""}`}>
-              All Rooms ({nonArchivedDeals.length})
-            </button>
-            <button onClick={() => setFilterTab("active")} className={`adm-tab ${filterTab === "active" ? "active" : ""}`}>
-              Active Deals ({activeDealsCount})
-            </button>
-            <button onClick={() => setFilterTab("priority")} className={`adm-tab ${filterTab === "priority" ? "active" : ""}`} style={priorityCount > 0 ? { borderColor: "#ef4444", color: filterTab === "priority" ? "#fff" : "#ef4444" } : {}}>
-              🚨 Open Tickets ({priorityCount})
-            </button>
-            <button onClick={() => setFilterTab("resolved")} className={`adm-tab ${filterTab === "resolved" ? "active" : ""}`}>
-              ✅ Resolved Tickets ({resolvedTicketsCount})
-            </button>
-            <button onClick={() => setFilterTab("inactive")} className={`adm-tab ${filterTab === "inactive" ? "active" : ""}`}>
-              ⏱ Inactive 48h+ ({inactiveDealsCount})
-            </button>
-            <button onClick={() => setFilterTab("archived")} className={`adm-tab ${filterTab === "archived" ? "active" : ""}`}>
-              🗄️ Archived Vault ({archivedDeals.length})
-            </button>
+            <button type="button" className={`adm-tab ${filterTab === "all" ? "active" : ""}`} onClick={() => setFilterTab("all")}>All ({totalCount})</button>
+            <button type="button" className={`adm-tab ${filterTab === "attention" ? "active" : ""}`} onClick={() => setFilterTab("attention")}>🚨 Open Tickets ({attentionCount})</button>
+            <button type="button" className={`adm-tab ${filterTab === "active" ? "active" : ""}`} onClick={() => setFilterTab("active")}>Active ({activeCount})</button>
+            <button type="button" className={`adm-tab ${filterTab === "stale" ? "active" : ""}`} onClick={() => setFilterTab("stale")}>⏳ Inactive ({staleCount})</button>
+            <button type="button" className={`adm-tab ${filterTab === "closed" ? "active" : ""}`} onClick={() => setFilterTab("closed")}>Closed / Archived ({closedCount})</button>
           </div>
-
-          <div className="adm-search-box">
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search Room Link, ID, Name, Email, Phone, Txn ID..."
-              className="adm-search"
-            />
-            {searchQuery && (
-              <button type="button" onClick={() => setSearchQuery("")} className="adm-clear-btn" title="Clear search">
-                ✕
-              </button>
-            )}
-          </div>
+          <input
+            type="text"
+            placeholder="Search Room ID, Project, or Party..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="adm-search"
+          />
         </div>
-        <div className="adm-list">
-          {visibleDeals.length === 0 && (
-            <div style={{ textAlign: "center", padding: 40, color: isLight ? "#64748b" : "#94a3b8", background: isLight ? "#ffffff" : "#0b1833", border: `1px solid ${isLight ? "#cbd5e1" : "#1e3a6e"}`, borderRadius: 16 }}>
-              No rooms match your search or filter.
-            </div>
-          )}
 
-          {visibleDeals.map((room) => {
-            const roomUrl = `/?room=${room.id}`;
+        {loadingDeals ? (
+          <div style={{ textAlign: "center", padding: 40, color: isLight ? "#1d4ed8" : "#93c5fd" }}>Loading live Deal Shield rooms...</div>
+        ) : filteredDeals.length === 0 ? (
+          <div style={{ textAlign: "center", padding: 40, color: "#64748b", background: isLight ? "#ffffff" : "#0b1833", borderRadius: 16, border: `1px solid ${isLight ? "#cbd5e1" : "#1e3a6e"}` }}>
+            No deal rooms match your current filter.
+          </div>
+        ) : (
+          filteredDeals.map((room) => {
+            const st = (room.status || "pending").toLowerCase();
+            const badgeBg = st === "active" ? "rgba(16,185,129,0.18)" : st === "closed" ? "rgba(239,68,68,0.18)" : st === "archived" ? "rgba(148,163,184,0.22)" : "rgba(245,158,11,0.18)";
+            const badgeColor = st === "active" ? "#10b981" : st === "closed" ? "#ef4444" : st === "archived" ? "#64748b" : "#f59e0b";
             const isBusy = busyRoomId === room.id;
-            const isTicketView = filterTab === "priority" || filterTab === "resolved";
-            const cleanBody = room.latestMsg ? formatCleanPreview(room.latestMsg.content) : "";
-            const rawPreview = room.latestMsg
-              ? `${room.latestMsg.sender_name}: ${cleanBody || (room.latestMsg.file_name ? `📎 ${room.latestMsg.file_name}` : "Attachment")}`
-              : "No messages sent yet.";
-            const cleanPreviewText = rawPreview.includes("[SUPPORT TICKET]")
-              ? `${room.latestMsg?.sender_name || "Participant"}: 🎫 Raised a support ticket`
-              : rawPreview.includes("[TICKET RESOLVED]")
-              ? "✅ Ticket marked as resolved"
-              : rawPreview;
 
             return (
-              <div
-                key={room.id}
-                className={`adm-row ${room.needsAdminAttention ? "priority" : ""} ${isTicketView ? "ticket-expanded" : ""}`}
-              >
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
-                    <span style={{ fontSize: 15, fontWeight: 800, color: isLight ? "#0f172a" : "#ffffff", fontFamily: "monospace" }}>
-                      {room.id}
-                    </span>
-                    <span
-                      className="adm-pill"
-                      style={{
-                        background: room.status === "active"
-                          ? (isLight ? "#dcfce7" : "rgba(16,185,129,0.2)")
-                          : room.status === "archived"
-                          ? (isLight ? "#e0f2fe" : "rgba(56,189,248,0.2)")
-                          : (isLight ? "#fef3c7" : "rgba(245,158,11,0.2)"),
-                        color: room.status === "active"
-                          ? (isLight ? "#15803d" : "#6ee7b7")
-                          : room.status === "archived"
-                          ? (isLight ? "#0369a1" : "#7dd3fc")
-                          : (isLight ? "#b45309" : "#fcd34d")
-                      }}
-                    >
-                      {String(room.status || "pending").toUpperCase()}
-                    </span>
+              <div key={room.id} className={`adm-card ${room.needsAdminAttention ? "alert" : room.inactivity.isStale ? "stale" : ""}`}>
+                <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+                  <div>
+                    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                      <strong style={{ fontSize: 16, color: isLight ? "#0f172a" : "#ffffff" }}>Room {room.id}</strong>
+                      <span className="adm-badge" style={{ background: badgeBg, color: badgeColor }}>{st}</span>
+                      <span className="adm-badge" style={{ background: isLight ? "#e0e7ff" : "rgba(56,189,248,0.15)", color: isLight ? "#1d4ed8" : "#7dd3fc" }}>💬 {room.totalMessages} msgs</span>
+                      {room.needsAdminAttention && (
+                        <span className="adm-badge" style={{ background: "rgba(245,158,11,0.22)", color: "#f59e0b" }}>
+                          {room.attentionReason}
+                        </span>
+                      )}
+                      {room.ticketStatus === "resolved" && (
+                        <span className="adm-badge" style={{ background: "rgba(16,185,129,0.2)", color: "#10b981" }}>
+                          ✓ Ticket Resolved
+                        </span>
+                      )}
+                    </div>
 
-                    {room.needsAdminAttention && (
+                    {/* Small Details Section including Project Name (#15) */}
+                    <div style={{ fontSize: 12.5, color: isLight ? "#475569" : "#93c5fd", marginTop: 6, lineHeight: 1.5 }}>
+                      <div>
+                        <strong>Project:</strong> {room.title || "Untitled Project"}
+                      </div>
+                      <div>
+                        <strong>Parties:</strong> {room.customer_name || "Party A"} &amp; {room.party_b_name || "Party B"} &nbsp;•&nbsp;
+                        <strong>Created:</strong> {formatDateTime(room.created_at)}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Clean Per-Room Actions Dropdown (#6) */}
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 7, alignItems: "center" }} onClick={(e) => e.stopPropagation()}>
+                    <a href={`/?room=${room.id}`} target="_blank" rel="noreferrer" className="adm-btn" style={{ background: "#2563eb", borderColor: "#3b82f6", color: "#fff" }}>
+                      Open Room →
+                    </a>
+
+                    <div style={{ position: "relative" }}>
                       <button
+                        disabled={isBusy}
                         type="button"
-                        onClick={() => setFilterTab("priority")}
-                        className="adm-pill"
-                        style={{ background: "#dc2626", color: "#ffffff", border: "none", cursor: "pointer" }}
-                        title="Click to open ticket details in Open Tickets tab"
+                        onClick={() => setOpenRowMenuId(openRowMenuId === room.id ? "" : room.id)}
+                        className="adm-btn"
                       >
-                        {room.attentionReason} • View
+                        ⚙️ Manage ▾
                       </button>
-                    )}
-
-                    {room.ticketStatus === "resolved" && (
-                      <span
-                        className="adm-pill"
-                        style={{
-                          background: isLight ? "#dcfce7" : "rgba(16,185,129,0.25)",
-                          color: isLight ? "#15803d" : "#6ee7b7",
-                          border: "1px solid #10b981"
-                        }}
-                      >
-                        ✅ TICKET RESOLVED
-                      </span>
-                    )}
-                  </div>
-
-                  <div style={{ fontSize: 11, color: isLight ? "#2563eb" : "#93c5fd", marginBottom: 4 }}>
-                    <strong>Messages:</strong> {room.totalMessages} • <strong>Created:</strong> {formatDateTime(room.created_at)}
-                  </div>
-
-                  <div style={{ fontSize: 11, color: isLight ? "#475569" : "#94a3b8" }}>
-                    <strong>Parties:</strong> {room.customer_name || "Party A"} &amp; {room.party_b_name || "Party B"}
+                      {openRowMenuId === room.id && (
+                        <div className="adm-dropdown">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              copyLink(room.id);
+                              setOpenRowMenuId("");
+                            }}
+                            className="adm-dd-item"
+                          >
+                            <span>{copiedId === room.id ? "✓ Link Copied" : "🔗 Copy Room Link"}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenRowMenuId("");
+                              setBackupConfirmModal({ type: "room", room });
+                            }}
+                            className="adm-dd-item"
+                          >
+                            <span>📥 Download Chat Backup</span>
+                          </button>
+                          {st !== "active" && (
+                            <button type="button" onClick={() => changeRoomStatus(room, "active")} className="adm-dd-item">
+                              <span>✅ Set Status: Active</span>
+                            </button>
+                          )}
+                          {st !== "closed" && (
+                            <button type="button" onClick={() => changeRoomStatus(room, "closed")} className="adm-dd-item">
+                              <span>🔒 Set Status: Closed</span>
+                            </button>
+                          )}
+                          {st !== "archived" && (
+                            <button type="button" onClick={() => changeRoomStatus(room, "archived")} className="adm-dd-item">
+                              <span>📦 Archive Room</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenRowMenuId("");
+                              setDeleteModalRoom(room);
+                              setDeleteConfirmText("");
+                            }}
+                            className="adm-dd-item"
+                            style={{ color: "#ef4444" }}
+                          >
+                            <span>🗑️ Delete Room</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
-                <div style={{ background: isLight ? "#f8fafc" : "#071126", border: `1px solid ${isLight ? "#e2e8f0" : "#1e3a6e"}`, borderRadius: 12, padding: "10px 14px", minWidth: 0 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, marginBottom: 4 }}>
-                    <span style={{ color: room.inactivity.isStale ? "#ef4444" : (isLight ? "#0284c7" : "#38bdf8"), fontWeight: 700 }}>
-                      ⏱ {room.inactivity.label}
-                    </span>
-                    <span style={{ color: isLight ? "#64748b" : "#64748b" }}>
-                      {room.latestMsg ? formatDateTime(room.latestMsg.created_at) : ""}
-                    </span>
-                  </div>
 
-                  {!isTicketView && (
-                    <p style={{ fontSize: 13, color: room.needsAdminAttention ? (isLight ? "#0f172a" : "#ffffff") : (isLight ? "#334155" : "#cbd5e1"), fontWeight: room.needsAdminAttention ? 700 : 400, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {cleanPreviewText}
-                    </p>
-                  )}
-
-                  {isTicketView && room.ticketDetails && (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 4 }}>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, fontSize: 12, color: isLight ? "#1e293b" : "#e2e8f0" }}>
-                        <span><strong>🏢 Company:</strong> {room.ticketDetails.company}</span>
-                        <span><strong>🆔 Room ID:</strong> <code>{room.id}</code></span>
-                        <span><strong>📧 Email:</strong> {room.ticketDetails.email}</span>
-                        {room.ticketDetails.phone && <span><strong>📱 Phone:</strong> {room.ticketDetails.phone}</span>}
-                      </div>
-
-                      <div
-                        style={{
-                          fontSize: 13,
-                          color: isLight ? "#0f172a" : "#ffffff",
-                          background: room.ticketStatus === "resolved"
-                            ? (isLight ? "#dcfce7" : "rgba(16,185,129,0.14)")
-                            : (isLight ? "#fee2e2" : "rgba(220,38,38,0.18)"),
-                          border: `1px solid ${room.ticketStatus === "resolved" ? "rgba(16,185,129,0.45)" : "rgba(239,68,68,0.45)"}`,
-                          padding: "10px 12px",
-                          borderRadius: 8,
-                          whiteSpace: "pre-wrap",
-                          lineHeight: 1.45
-                        }}
-                      >
-                        <strong>Query:</strong> {room.ticketDetails.query}
-                      </div>
-
-                      {room.resolvedInfo && (
-                        <div style={{ fontSize: 11, color: isLight ? "#15803d" : "#6ee7b7", fontWeight: 600 }}>✅ {room.resolvedInfo}</div>
-                      )}
-
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                {/* Raised Ticket Card: Hidden Phone & Email Numbers — Call & Email Action Buttons Only (#7) */}
+                {room.ticketDetails && room.ticketStatus === "open" && (
+                  <div style={{ marginTop: 12, background: isLight ? "#fffbeb" : "rgba(245, 158, 11, 0.12)", border: "1px solid rgba(245, 158, 11, 0.55)", borderRadius: 12, padding: "12px 14px" }}>
+                    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
+                      <strong style={{ color: isLight ? "#b45309" : "#fcd34d", fontSize: 13 }}>🎫 Raised Support Ticket — {room.ticketDetails.company}</strong>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                         {room.ticketDetails.phone && (
-                          <a href={`tel:${room.ticketDetails.phone}`} className="adm-btn adm-btn-green">
-                            📞 Call {room.ticketDetails.phone}
+                          <a href={`tel:${room.ticketDetails.phone}`} className="adm-btn" style={{ background: "#10b981", borderColor: "#059669", color: "#fff", padding: "5px 11px", fontSize: 11.5 }}>
+                            📞 Call
                           </a>
                         )}
                         {room.ticketDetails.email && (
-                          <a href={`mailto:${room.ticketDetails.email}?subject=Urjitam Deal Shield Support (Room ${room.id})`} className="adm-btn">
+                          <a href={`mailto:${room.ticketDetails.email}?subject=Urjitam Deal Shield Support - ${room.title || room.id}`} className="adm-btn" style={{ padding: "5px 11px", fontSize: 11.5 }}>
                             ✉️ Email
                           </a>
                         )}
-                        <a href={roomUrl} target="_blank" rel="noreferrer" className="adm-btn adm-btn-primary">
-                          Visit Room →
-                        </a>
-                        {room.needsAdminAttention && (
-                          <button
-                            disabled={isBusy}
-                            type="button"
-                            onClick={() => markTicketResolved(room)}
-                            className="adm-btn adm-btn-green"
-                            style={{ background: "#059669", color: "#ffffff" }}
-                          >
-                            ✓ Mark Ticket Resolved
-                          </button>
-                        )}
+                        <button disabled={isBusy} type="button" onClick={() => markTicketResolved(room)} className="adm-btn" style={{ background: "#2563eb", borderColor: "#3b82f6", color: "#fff", padding: "5px 11px", fontSize: 11.5 }}>
+                          ✓ Mark Resolved
+                        </button>
                       </div>
                     </div>
-                  )}
-
-                  {isTicketView && !room.ticketDetails && (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 4 }}>
-                      <p style={{ fontSize: 13, color: isLight ? "#0f172a" : "#ffffff", whiteSpace: "pre-wrap" }}>{rawPreview}</p>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                        <a href={roomUrl} target="_blank" rel="noreferrer" className="adm-btn adm-btn-primary">
-                          Visit Room →
-                        </a>
-                        {room.needsAdminAttention && (
-                          <button
-                            disabled={isBusy}
-                            type="button"
-                            onClick={() => markTicketResolved(room)}
-                            className="adm-btn adm-btn-green"
-                            style={{ background: "#059669", color: "#ffffff" }}
-                          >
-                            ✓ Mark Alert Resolved
-                          </button>
-                        )}
-                      </div>
+                    <div style={{ fontSize: 13, color: isLight ? "#1e293b" : "#f1f5f9", whiteSpace: "pre-wrap" }}>
+                      <strong>Query:</strong> {room.ticketDetails.query}
                     </div>
-                  )}
-                </div>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, justifyContent: isTicketView ? "flex-start" : "flex-end" }}>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setBackupConfirmModal({
-                        title: `Download Room ${room.id} Backup?`,
-                        fileType: "Official HTML Audit Transcript",
-                        description: `This will download a complete offline HTML backup of all chat messages, timestamps, and file links for Room "${room.id}".`,
-                        onConfirm: () => downloadOfflineTranscript(room, "Backup")
-                      })
-                    }
-                    className="adm-btn"
-                    title="Download HTML transcript"
-                  >
-                    📥 Backup
-                  </button>
+                  </div>
+                )}
 
-                  {room.status !== "active" && (
-                    <button disabled={isBusy} type="button" onClick={() => changeRoomStatus(room, "active")} className="adm-btn adm-btn-green">
-                      {room.status === "archived" ? "♻️ Restore" : "✓ Activate"}
-                    </button>
-                  )}
+                {room.ticketStatus === "resolved" && room.resolvedInfo && (
+                  <div style={{ marginTop: 10, background: isLight ? "#dcfce7" : "rgba(16, 185, 129, 0.12)", border: "1px solid rgba(16, 185, 129, 0.45)", borderRadius: 10, padding: "8px 12px", fontSize: 12, color: isLight ? "#15803d" : "#6ee7b7" }}>
+                    ✅ {room.resolvedInfo}
+                  </div>
+                )}
 
-                  {room.status === "active" && (
-                    <button disabled={isBusy} type="button" onClick={() => changeRoomStatus(room, "closed")} className="adm-btn adm-btn-amber" title="Close room & auto-save backup">
-                      🔒 Close
-                    </button>
-                  )}
-
-                  {room.status !== "archived" && (
-                    <button disabled={isBusy} type="button" onClick={() => changeRoomStatus(room, "archived")} className="adm-btn" title="Move room to Archived Vault">
-                      🗄️ Archive
-                    </button>
-                  )}
-
-                  <button
-                    disabled={isBusy}
-                    type="button"
-                    onClick={() => { setDeleteModalRoom(room); setDeleteConfirmText(""); }}
-                    className="adm-btn adm-btn-red"
-                    title="Auto-backup to cloud & delete room"
-                  >
-                    🗑️ Delete
-                  </button>
-
-                  <button type="button" onClick={() => copyLink(room.id)} className="adm-btn">
-                    {copiedId === room.id ? "✓ Copied" : "🔗 Link"}
-                  </button>
-
-                  <a href={roomUrl} target="_blank" rel="noreferrer" className="adm-btn adm-btn-primary">
-                    Open →
-                  </a>
+                <div style={{ marginTop: 12, paddingTop: 10, borderTop: `1px solid ${isLight ? "#e2e8f0" : "#163163"}`, display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10, fontSize: 12 }}>
+                  <div style={{ color: isLight ? "#334155" : "#cbd5e1", maxWidth: "72%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {room.latestMsg ? (
+                      <>
+                        <span style={{ color: isLight ? "#1d4ed8" : "#7dd3fc", fontWeight: 600 }}>{room.latestMsg.sender_name || "User"}:</span>{" "}
+                        {formatCleanPreview(room.latestMsg.content)}
+                      </>
+                    ) : (
+                      <span style={{ color: "#64748b" }}>No messages sent yet.</span>
+                    )}
+                  </div>
+                  <div style={{ color: room.inactivity.isStale ? "#ef4444" : "#64748b", fontWeight: room.inactivity.isStale ? 700 : 500 }}>
+                    🕒 Last activity: {formatDateTime(room.lastActivityIso)} ({room.inactivity.label})
+                  </div>
                 </div>
               </div>
             );
-          })}
-        </div>
-        {deleteModalRoom && (
-          <div style={{ position: "fixed", inset: 0, background: "rgba(2, 6, 23, 0.85)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}>
-            <div style={{ width: "100%", maxWidth: 440, background: isLight ? "#ffffff" : "#0b1833", border: "1.5px solid #ef4444", borderRadius: 18, padding: 24, boxShadow: "0 20px 50px rgba(0,0,0,0.65)" }}>
-              <h3 style={{ fontSize: 18, color: "#ef4444", marginBottom: 8 }}>⚠️ Confirm Permanent Room Deletion</h3>
-              <p style={{ fontSize: 13, color: isLight ? "#334155" : "#cbd5e1", lineHeight: 1.5, marginBottom: 12 }}>
-                You are about to permanently delete Room <strong>{deleteModalRoom.id}</strong>.
-                An automatic HTML backup will be saved to <strong>Supabase Storage (deal-files/backups/)</strong> and downloaded to your device first.
-              </p>
-              <label style={{ display: "block", fontSize: 12, color: isLight ? "#1e3a8a" : "#93c5fd", marginBottom: 6 }}>
-                Type <strong>DELETE</strong> below to confirm:
-              </label>
-              <input
-                type="text"
-                value={deleteConfirmText}
-                onChange={(e) => setDeleteConfirmText(e.target.value)}
-                placeholder="Type DELETE"
-                className="adm-search"
-                style={{ marginBottom: 16 }}
-              />
-              <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
-                <button
-                  type="button"
-                  onClick={() => { setDeleteModalRoom(null); setDeleteConfirmText(""); }}
-                  className="adm-btn"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={deleteConfirmText.trim().toUpperCase() !== "DELETE" || busyRoomId === deleteModalRoom.id}
-                  onClick={executeDeleteWithAutoBackup}
-                  className="adm-btn adm-btn-red"
-                  style={{ background: deleteConfirmText.trim().toUpperCase() === "DELETE" ? "#dc2626" : undefined, color: "#fff" }}
-                >
-                  {busyRoomId === deleteModalRoom.id ? "Backing up & Deleting..." : "Backup & Delete Room"}
-                </button>
-              </div>
-            </div>
-          </div>
+          })
         )}
 
-        {backupConfirmModal && (
+        {/* Manage Admins Modal */}
+        {/* Manage Admins Modal (#9 — Add or Remove Admins) */}
+        {adminModalOpen && (
           <div
-            onClick={() => setBackupConfirmModal(null)}
-            style={{
-              position: "fixed",
-              inset: 0,
-              background: "rgba(2, 6, 23, 0.78)",
-              backdropFilter: "blur(4px)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              zIndex: 9999,
-              padding: 16
-            }}
+            onClick={() => setAdminModalOpen(false)}
+            style={{ position: "fixed", inset: 0, background: "rgba(2, 6, 23, 0.82)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              style={{
-                width: "100%",
-                maxWidth: 420,
-                background: isLight ? "#ffffff" : "#0b1833",
-                border: `1.5px solid ${isLight ? "#cbd5e1" : "#2d5599"}`,
-                borderRadius: 18,
-                padding: 24,
-                boxShadow: "0 20px 50px rgba(0, 0, 0, 0.65)",
-                color: isLight ? "#0f172a" : "#f8fafc"
-              }}
+              style={{ background: isLight ? "#ffffff" : "#0b1833", border: `1.5px solid ${isLight ? "#cbd5e1" : "#2d5599"}`, borderRadius: 18, padding: 24, maxWidth: 460, width: "100%", boxShadow: "0 20px 50px rgba(0, 0, 0, 0.45)" }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                <h3 style={{ fontSize: 18, fontWeight: 800 }}>👑 Manage Urjitam Admins</h3>
+                <button type="button" onClick={() => setAdminModalOpen(false)} className="adm-btn" style={{ padding: "4px 9px" }}>✕</button>
+              </div>
+              <p style={{ fontSize: 12.5, color: isLight ? "#475569" : "#93c5fd", marginBottom: 14 }}>
+                Admins get direct console access and full room moderation privileges. Only their display name is shown inside chat rooms.
+              </p>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 200, overflowY: "auto", marginBottom: 16 }}>
+                {adminTeamList.map((adm) => {
+                  const isMaster = MASTER_ADMINS.includes(adm.email?.toLowerCase());
+                  return (
+                    <div
+                      key={adm.email}
+                      style={{ background: isLight ? "#f8fafc" : "#081226", border: `1px solid ${isLight ? "#cbd5e1" : "#234275"}`, borderRadius: 10, padding: "9px 12px", display: "flex", justifyContent: "space-between", alignItems: "center" }}
+                    >
+                      <div>
+                        <div style={{ fontSize: 13.5, fontWeight: 700 }}>
+                          {adm.name || "Urjitam Admin"} {isMaster && <span style={{ fontSize: 10, color: "#3b82f6" }}>(Master)</span>}
+                        </div>
+                        <div style={{ fontSize: 11.5, color: isLight ? "#64748b" : "#94a3b8" }}>{adm.email}</div>
+                      </div>
+                      {!isMaster && (
+                        <button
+                          disabled={savingAdmin}
+                          type="button"
+                          onClick={() => handleRemoveAdmin(adm.email)}
+                          className="adm-btn"
+                          style={{ color: "#ef4444", borderColor: "rgba(239, 68, 68, 0.45)", padding: "5px 9px", fontSize: 11 }}
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <form onSubmit={handleAddAdmin} style={{ borderTop: `1px solid ${isLight ? "#e2e8f0" : "#1e3a6e"}`, paddingTop: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+                <div style={{ fontSize: 13, fontWeight: 700 }}>➕ Appoint New Admin</div>
+                <input
+                  type="text"
+                  required
+                  value={newAdminName}
+                  onChange={(e) => setNewAdminName(e.target.value)}
+                  placeholder="Admin Display Name (shown in chat) *"
+                  className="adm-input"
+                />
+                <input
+                  type="email"
+                  required
+                  value={newAdminEmail}
+                  onChange={(e) => setNewAdminEmail(e.target.value)}
+                  placeholder="Admin Email ID *"
+                  className="adm-input"
+                />
+                <button disabled={savingAdmin} type="submit" style={{ background: "#2563eb", color: "#fff", border: "none", padding: 11, borderRadius: 10, fontWeight: 700, cursor: "pointer", fontSize: 13.5 }}>
+                  {savingAdmin ? "Saving..." : "✓ Grant Admin Access"}
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
+        {/* Export / Backup Confirmation Modal */}
+        {backupConfirmModal && (
+          <div
+            onClick={() => setBackupConfirmModal(null)}
+            style={{ position: "fixed", inset: 0, background: "rgba(2, 6, 23, 0.78)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{ background: isLight ? "#ffffff" : "#0b1833", border: `1.5px solid ${isLight ? "#cbd5e1" : "#2d5599"}`, borderRadius: 18, padding: 24, maxWidth: 420, width: "100%", boxShadow: "0 20px 50px rgba(0, 0, 0, 0.45)" }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
-                <span
-                  style={{
-                    width: 36,
-                    height: 36,
-                    borderRadius: 10,
-                    background: isLight ? "#dbeafe" : "rgba(37, 99, 235, 0.22)",
-                    color: "#3b82f6",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: 18,
-                    flexShrink: 0
-                  }}
-                >
-                  🛡️
+                <span style={{ width: 36, height: 36, borderRadius: 10, background: isLight ? "#dbeafe" : "rgba(37, 99, 235, 0.22)", color: "#3b82f6", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 18, flexShrink: 0 }}>
+                  {backupConfirmModal.type === "csv" ? "📊" : "📥"}
                 </span>
                 <div>
-                  <h3 style={{ fontSize: 16, fontWeight: 800, margin: 0 }}>{backupConfirmModal.title}</h3>
-                  <span style={{ fontSize: 11, fontWeight: 600, color: "#3b82f6" }}>{backupConfirmModal.fileType}</span>
+                  <h3 style={{ color: isLight ? "#0f172a" : "#ffffff", fontSize: 16, fontWeight: 800, margin: 0 }}>
+                    {backupConfirmModal.type === "csv" ? "Export All Deals CSV Report?" : `Download Backup for Room ${backupConfirmModal.room?.id}?`}
+                  </h3>
+                  <span style={{ fontSize: 11, fontWeight: 600, color: "#3b82f6" }}>
+                    {backupConfirmModal.type === "csv" ? `${deals.length} Deal Rooms Included` : "Official HTML Audit Transcript"}
+                  </span>
                 </div>
               </div>
 
               <p style={{ fontSize: 13, color: isLight ? "#475569" : "#cbd5e1", lineHeight: 1.55, marginBottom: 20 }}>
-                {backupConfirmModal.description}
+                {backupConfirmModal.type === "csv"
+                  ? "This will generate and download a spreadsheet (.csv) containing project names, statuses, message counts, and activity timestamps for all rooms."
+                  : `This will save an offline HTML audit transcript of all messages and attachments in ${backupConfirmModal.room?.title || backupConfirmModal.room?.id}.`}
               </p>
 
               <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
@@ -991,13 +913,51 @@ export default function AdminCommandCenter() {
                 <button
                   type="button"
                   onClick={() => {
-                    const runDownload = backupConfirmModal.onConfirm;
+                    const target = backupConfirmModal;
                     setBackupConfirmModal(null);
-                    if (typeof runDownload === "function") runDownload();
+                    if (target.type === "csv") {
+                      exportAllDealsCsv();
+                    } else if (target.room) {
+                      downloadOfflineTranscript(target.room, "Admin_Manual_Backup");
+                    }
                   }}
-                  className="adm-btn adm-btn-primary"
+                  style={{ background: "#2563eb", border: "1px solid #3b82f6", color: "#fff", borderRadius: 9, padding: "8px 15px", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}
                 >
                   ✓ Confirm &amp; Download
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Delete Confirmation Modal with Mandatory Backup */}
+        {deleteModalRoom && (
+          <div style={{ position: "fixed", inset: 0, background: "rgba(2, 6, 23, 0.85)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}>
+            <div style={{ background: isLight ? "#ffffff" : "#0b1833", border: "1.5px solid #ef4444", borderRadius: 18, padding: 24, maxWidth: 440, width: "100%" }}>
+              <h3 style={{ color: "#ef4444", fontSize: 18, marginBottom: 8 }}>⚠️ Permanent Delete + Auto-Backup</h3>
+              <p style={{ fontSize: 13, color: isLight ? "#334155" : "#cbd5e1", lineHeight: 1.5, marginBottom: 12 }}>
+                Before deleting <strong>{deleteModalRoom.title || deleteModalRoom.id}</strong> (<code>{deleteModalRoom.id}</code>), Deal Shield will automatically save a backup to cloud storage and download an offline HTML transcript to your device.
+              </p>
+              <p style={{ fontSize: 12, color: isLight ? "#b45309" : "#fcd34d", marginBottom: 8 }}>
+                Type <strong>DELETE</strong> below to confirm:
+              </p>
+              <input
+                type="text"
+                value={deleteConfirmText}
+                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                placeholder="Type DELETE"
+                className="adm-input"
+                style={{ marginBottom: 14 }}
+              />
+              <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+                <button type="button" onClick={() => setDeleteModalRoom(null)} className="adm-btn">Cancel</button>
+                <button
+                  disabled={deleteConfirmText.trim().toUpperCase() !== "DELETE" || busyRoomId === deleteModalRoom.id}
+                  type="button"
+                  onClick={executeDeleteWithAutoBackup}
+                  style={{ background: "#dc2626", color: "#fff", border: "none", borderRadius: 9, padding: "8px 14px", fontWeight: 700, cursor: "pointer", opacity: deleteConfirmText.trim().toUpperCase() === "DELETE" ? 1 : 0.45 }}
+                >
+                  {busyRoomId === deleteModalRoom.id ? "Backing up & Deleting..." : "Backup & Delete Room"}
                 </button>
               </div>
             </div>
