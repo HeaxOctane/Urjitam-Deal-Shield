@@ -1,5 +1,7 @@
 "use client";
 
+export const dynamic = "force-dynamic";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 
@@ -20,8 +22,25 @@ const ADMIN_NAMES = {
   "admin@urjitam.com": "Urjitam Admin"
 };
 
+const WELCOME_GREETING_MESSAGE = `👋 *Welcome to Urjitam Deal Shield!*
+
+Dear Parties,
+
+Your deal room is now active.
+
+Please use this group for all deal-related communication, updates, confirmations, and discussions.
+
+Both parties are requested to keep Urjitam Deal Shield informed about any changes, concerns, or issues throughout the project.
+
+Urjitam Deal Shield will act as a Project Observer to ensure clear communication and proper coordination.
+
+Let's keep this deal transparent and smooth!
+
+Team Urjitam Deal Shield
+By Urjitam Group`;
+
 function formatDateTime(ts) {
-  if (!ts) return "N/A";
+  if (!ts) return "";
   const d = new Date(ts);
   if (Number.isNaN(d.getTime())) return String(ts);
   return d.toLocaleString("en-IN", {
@@ -35,10 +54,29 @@ function formatDateTime(ts) {
 }
 
 function stripEmails(text) {
-  return String(text || "").replace(
-    /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g,
-    "[Protected Contact]"
-  );
+  if (!text) return "";
+  return String(text).replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "[Protected]");
+}
+
+function getAuthorizedParticipant(deal, email) {
+  if (!deal || !email) return null;
+  const clean = email.trim().toLowerCase();
+
+  if (deal.customer_email && deal.customer_email.trim().toLowerCase() === clean) {
+    return { name: deal.customer_name || "Party A", role: "Party A", isMainParty: true };
+  }
+  if (deal.party_b_email && deal.party_b_email.trim().toLowerCase() === clean) {
+    return { name: deal.party_b_name || "Party B", role: "Party B", isMainParty: true };
+  }
+  if (Array.isArray(deal.participants)) {
+    const found = deal.participants.find(
+      (p) => p && p.email && p.email.trim().toLowerCase() === clean
+    );
+    if (found) {
+      return { name: found.name || "Member", role: "Member", isMainParty: false };
+    }
+  }
+  return null;
 }
 
 function parseMessagePayload(rawContent) {
@@ -58,86 +96,35 @@ function parseMessagePayload(rawContent) {
 function parseTicketMessage(body) {
   const lines = String(body || "").split("\n");
   let company = "Not Specified";
-  let raisedBy = "Participant";
-  let role = "Member";
-  const queryLines = [];
+  let raisedBy = "Member";
+  let role = "Participant";
+  let query = "";
 
-  for (const line of lines) {
-    if (line.startsWith("[SUPPORT TICKET]")) continue;
+  lines.forEach((line) => {
     if (line.startsWith("Company:")) company = line.replace("Company:", "").trim();
     else if (line.startsWith("Raised By:")) raisedBy = line.replace("Raised By:", "").trim();
     else if (line.startsWith("Role:")) role = line.replace("Role:", "").trim();
-    else if (line.startsWith("Details:")) queryLines.push(line.replace("Details:", "").trim());
-    else if (line.trim()) queryLines.push(line.trim());
-  }
+    else if (line.startsWith("Details:")) query = line.replace("Details:", "").trim();
+  });
 
-  return { company, raisedBy, role, query: queryLines.join("\n") };
-}
-
-function getAuthorizedParticipant(dealObj, email) {
-  if (!dealObj || !email) return null;
-  const clean = email.trim().toLowerCase();
-
-  if (dealObj.customer_email?.toLowerCase() === clean) {
-    return {
-      name: dealObj.customer_name || "Party A",
-      email: clean,
-      role: "Party A",
-      isMainParty: true
-    };
-  }
-  if (dealObj.party_b_email?.toLowerCase() === clean) {
-    return {
-      name: dealObj.party_b_name || "Party B",
-      email: clean,
-      role: "Party B",
-      isMainParty: true
-    };
-  }
-
-  const list = Array.isArray(dealObj.participants) ? dealObj.participants : [];
-  const found = list.find((p) => p?.email?.toLowerCase() === clean);
-  if (found) {
-    return {
-      name: found.name || "Member",
-      email: clean,
-      role: "Member",
-      isMainParty: false
-    };
-  }
-  return null;
+  return { company, raisedBy, role, query };
 }
 
 function computeTermsStatus(dealObj, msgList) {
   if (!dealObj) {
-    return {
-      partyAAccepted: false,
-      partyBAccepted: false,
-      partyATime: null,
-      partyBTime: null,
-      bothAccepted: false,
-      label: "Pending Both Parties"
-    };
+    return { partyAAccepted: false, partyBAccepted: false, bothAccepted: false, label: "Pending Both Parties" };
   }
 
   let partyAAccepted = Boolean(dealObj.party_a_tc_accepted);
   let partyBAccepted = Boolean(dealObj.party_b_tc_accepted);
-  let partyATime = dealObj.party_a_tc_time || null;
-  let partyBTime = dealObj.party_b_tc_time || null;
 
   for (const m of msgList || []) {
     const raw = String(m.content || "");
     if (raw.startsWith("[TC_ACCEPT]")) {
       try {
         const payload = JSON.parse(raw.slice(11));
-        if (payload.role === "Party A") {
-          partyAAccepted = true;
-          partyATime = payload.acceptedAt || m.created_at;
-        }
-        if (payload.role === "Party B") {
-          partyBAccepted = true;
-          partyBTime = payload.acceptedAt || m.created_at;
-        }
+        if (payload.role === "Party A") partyAAccepted = true;
+        if (payload.role === "Party B") partyBAccepted = true;
       } catch {}
     }
   }
@@ -148,17 +135,17 @@ function computeTermsStatus(dealObj, msgList) {
   else if (partyAAccepted) label = "Party A Accepted • Awaiting Party B";
   else if (partyBAccepted) label = "Party B Accepted • Awaiting Party A";
 
-  return { partyAAccepted, partyBAccepted, partyATime, partyBTime, bothAccepted, label };
+  return { partyAAccepted, partyBAccepted, bothAccepted, label };
 }
-export default function DealShieldApp() {
-  const [theme, setTheme] = useState("dark");
-  const [roomId, setRoomId] = useState("");
+export default function DealRoomApp() {
+  const [theme, setTheme] = useState("light");
   const [userEmail, setUserEmail] = useState("");
   const [loginInput, setLoginInput] = useState("");
   const [loginError, setLoginError] = useState("");
   const [authLoading, setAuthLoading] = useState(true);
   const [verifyingLogin, setVerifyingLogin] = useState(false);
 
+  const [roomId, setRoomId] = useState("");
   const [workspaceTab, setWorkspaceTab] = useState("rooms");
   const [myRooms, setMyRooms] = useState([]);
   const [loadingMyRooms, setLoadingMyRooms] = useState(false);
@@ -168,6 +155,9 @@ export default function DealShieldApp() {
   const [partyAEmail, setPartyAEmail] = useState("");
   const [partyBName, setPartyBName] = useState("");
   const [partyBEmail, setPartyBEmail] = useState("");
+  const [promoCodeInput, setPromoCodeInput] = useState("");
+  const [appliedPromo, setAppliedPromo] = useState(null);
+  const [promoError, setPromoError] = useState("");
   const [creatingRoom, setCreatingRoom] = useState(false);
 
   const [deal, setDeal] = useState(null);
@@ -176,14 +166,13 @@ export default function DealShieldApp() {
   const [msgText, setMsgText] = useState("");
   const [selectedFile, setSelectedFile] = useState(null);
   const [sendingMsg, setSendingMsg] = useState(false);
+
   const [replyingTo, setReplyingTo] = useState(null);
   const [highlightedMsgId, setHighlightedMsgId] = useState(null);
   const [acceptingTerms, setAcceptingTerms] = useState(false);
+  const [showTermsModal, setShowTermsModal] = useState(false);
 
   const [openMenu, setOpenMenu] = useState("");
-  const [copiedLink, setCopiedLink] = useState(false);
-  const [ribbonHidden, setRibbonHidden] = useState(false);
-
   const [membersModalOpen, setMembersModalOpen] = useState(false);
   const [newMemberName, setNewMemberName] = useState("");
   const [newMemberEmail, setNewMemberEmail] = useState("");
@@ -196,14 +185,24 @@ export default function DealShieldApp() {
   const [submittingTicket, setSubmittingTicket] = useState(false);
 
   const [backupConfirmModal, setBackupConfirmModal] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [ribbonHidden, setRibbonHidden] = useState(false);
 
   const chatBottomRef = useRef(null);
-  const msgRefs = useRef({});
-  const msgInputRef = useRef(null);
   const fileInputRef = useRef(null);
-  const ribbonTimerRef = useRef(null);
+  const msgInputRef = useRef(null);
+  const msgRefs = useRef({});
+  const idleTimerRef = useRef(null);
 
-  const isAdminUser = ADMIN_EMAILS.includes(userEmail);
+  const isAdminUser = useMemo(() => ADMIN_EMAILS.includes(userEmail), [userEmail]);
+
+  const handleChatScrollAndIdle = () => {
+    setRibbonHidden(true);
+    if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    idleTimerRef.current = setTimeout(() => {
+      setRibbonHidden(false);
+    }, 3000);
+  };
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -216,7 +215,10 @@ export default function DealShieldApp() {
       }
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -227,68 +229,46 @@ export default function DealShieldApp() {
     const urlRoom = (params.get("room") || "").trim();
     if (urlRoom) setRoomId(urlRoom);
 
-    const savedEmail = (localStorage.getItem("ds_verified_email") || "").trim().toLowerCase();
-    if (savedEmail) {
-      setUserEmail(savedEmail);
-      setPartyAEmail(savedEmail);
+    const saved = (localStorage.getItem("ds_verified_email") || "").trim().toLowerCase();
+    if (saved) {
+      setUserEmail(saved);
+      setPartyAEmail(saved);
     }
     setAuthLoading(false);
-  }, []);
-
-  useEffect(() => {
-    if (!userEmail) return;
-    if (roomId) loadProtectedRoom(roomId, userEmail);
-    else fetchUserAuthorizedRooms(userEmail, ADMIN_EMAILS.includes(userEmail));
-  }, [userEmail, roomId]);
-
-  useEffect(() => {
-    if (!roomId || !deal) return;
-
-    const channel = supabase
-      .channel(`room-live-${roomId}`)
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "messages", filter: `deal_id=eq.${roomId}` },
-        (payload) => {
-          setMessages((prev) =>
-            prev.some((m) => m.id === payload.new.id) ? prev : [...prev, payload.new]
-          );
-          setTimeout(() => chatBottomRef.current?.scrollIntoView({ behavior: "smooth" }), 80);
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "deals", filter: `id=eq.${roomId}` },
-        (payload) => {
-          setDeal(payload.new);
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [roomId, deal?.id]);
-
-  const handleChatScrollAndIdle = () => {
-    setRibbonHidden(true);
-    if (ribbonTimerRef.current) clearTimeout(ribbonTimerRef.current);
-    ribbonTimerRef.current = setTimeout(() => {
-      setRibbonHidden(false);
-    }, 1500);
-  };
-
-  useEffect(() => {
-    return () => {
-      if (ribbonTimerRef.current) clearTimeout(ribbonTimerRef.current);
-    };
   }, []);
   const toggleThemeMode = (nextTheme) => {
     setTheme(nextTheme);
     localStorage.setItem("ds_theme", nextTheme);
   };
 
-  const fetchUserAuthorizedRooms = async (emailToUse, isAdminFlag) => {
+  const handleApplyPromoCode = () => {
+    const code = promoCodeInput.trim().toUpperCase();
+    if (!code) {
+      setAppliedPromo(null);
+      setPromoError("Enter a promo code first.");
+      return;
+    }
+    if (code === "DOWNTOWN") {
+      setAppliedPromo({
+        code: "DOWNTOWN",
+        amount: 0,
+        label: "FREE Room Access (₹0 — 100% Off)"
+      });
+      setPromoError("");
+    } else if (code === "CHAVANNI") {
+      setAppliedPromo({
+        code: "CHAVANNI",
+        amount: 1,
+        label: "Special Access at ₹1 Only"
+      });
+      setPromoError("");
+    } else {
+      setAppliedPromo(null);
+      setPromoError("Invalid promo code. Use DOWNTOWN (Free) or CHAVANNI (₹1).");
+    }
+  };
+
+  const fetchUserAuthorizedRooms = async (emailToUse, adminFlag) => {
     setLoadingMyRooms(true);
     const { data, error } = await supabase
       .from("deals")
@@ -296,55 +276,24 @@ export default function DealShieldApp() {
       .order("created_at", { ascending: false });
 
     if (!error && data) {
-      if (isAdminFlag) {
+      if (adminFlag) {
         setMyRooms(data);
       } else {
-        const clean = emailToUse.trim().toLowerCase();
-        setMyRooms(data.filter((d) => Boolean(getAuthorizedParticipant(d, clean))));
+        const filtered = data.filter((d) => Boolean(getAuthorizedParticipant(d, emailToUse)));
+        setMyRooms(filtered);
       }
     }
     setLoadingMyRooms(false);
   };
 
-  const loadProtectedRoom = async (targetRoomId, emailToVerify) => {
-    setDealLoading(true);
-    setLoginError("");
-    const { data: dealData, error } = await supabase
-      .from("deals")
-      .select("*")
-      .eq("id", targetRoomId)
-      .single();
-
-    if (error || !dealData) {
-      setDeal(null);
-      setDealLoading(false);
-      setLoginError(`Deal Room "${targetRoomId}" was not found.`);
-      return;
+  useEffect(() => {
+    if (!userEmail) return;
+    if (roomId) {
+      loadAuthorizedRoom(roomId, userEmail, isAdminUser);
+    } else {
+      fetchUserAuthorizedRooms(userEmail, isAdminUser);
     }
-
-    const isAdminFlag = ADMIN_EMAILS.includes(emailToVerify.toLowerCase());
-    const participant = getAuthorizedParticipant(dealData, emailToVerify);
-
-    if (!isAdminFlag && !participant) {
-      setDeal(null);
-      setDealLoading(false);
-      setUserEmail("");
-      localStorage.removeItem("ds_verified_email");
-      setLoginError("Access Denied: Your email ID is not registered in this Deal Room.");
-      return;
-    }
-
-    setDeal(dealData);
-    const { data: msgData } = await supabase
-      .from("messages")
-      .select("*")
-      .eq("deal_id", targetRoomId)
-      .order("created_at", { ascending: true });
-
-    if (msgData) setMessages(msgData);
-    setDealLoading(false);
-    setTimeout(() => chatBottomRef.current?.scrollIntoView({ behavior: "auto" }), 120);
-  };
+  }, [userEmail, roomId, isAdminUser]);
 
   const handleDirectEmailVerify = async (e) => {
     e.preventDefault();
@@ -353,27 +302,27 @@ export default function DealShieldApp() {
       setLoginError("Please enter a valid personal or business email address.");
       return;
     }
-
     setVerifyingLogin(true);
     setLoginError("");
 
-    const isAdminFlag = ADMIN_EMAILS.includes(clean);
+    const adminFlag = ADMIN_EMAILS.includes(clean);
 
-    if (roomId) {
-      const { data: dealData } = await supabase
+    if (roomId && !adminFlag) {
+      const { data: roomData, error } = await supabase
         .from("deals")
         .select("*")
         .eq("id", roomId)
         .single();
 
-      if (!dealData) {
-        setLoginError(`Deal Room "${roomId}" was not found.`);
+      if (error || !roomData) {
+        setLoginError("Deal Room not found. Check your invite link.");
         setVerifyingLogin(false);
         return;
       }
 
-      if (!isAdminFlag && !getAuthorizedParticipant(dealData, clean)) {
-        setLoginError("This email ID is not authorized for this Deal Room. Ask Party A, Party B, or Urjitam Admin to add your email.");
+      const authMatch = getAuthorizedParticipant(roomData, clean);
+      if (!authMatch) {
+        setLoginError("Access Denied: Your email ID is not registered as Party A, Party B, or an authorized Member in this Deal Room.");
         setVerifyingLogin(false);
         return;
       }
@@ -390,7 +339,134 @@ export default function DealShieldApp() {
     setUserEmail("");
     setDeal(null);
     setMessages([]);
-    setOpenMenu("");
+  };
+
+  const loadAuthorizedRoom = async (targetRoomId, currentEmail, adminFlag) => {
+    setDealLoading(true);
+    setLoginError("");
+
+    const { data: roomData, error } = await supabase
+      .from("deals")
+      .select("*")
+      .eq("id", targetRoomId)
+      .single();
+
+    if (error || !roomData) {
+      setDeal(null);
+      setDealLoading(false);
+      return;
+    }
+
+    if (!adminFlag) {
+      const authMatch = getAuthorizedParticipant(roomData, currentEmail);
+      if (!authMatch) {
+        setDeal(null);
+        setLoginError("Access Restricted: Your email is not authorized for this Deal Room.");
+        setDealLoading(false);
+        return;
+      }
+    }
+
+    setDeal(roomData);
+
+    const { data: msgList } = await supabase
+      .from("messages")
+      .select("*")
+      .eq("deal_id", targetRoomId)
+      .order("created_at", { ascending: true });
+
+    setMessages(msgList || []);
+    setDealLoading(false);
+    setTimeout(() => chatBottomRef.current?.scrollIntoView({ behavior: "auto" }), 120);
+  };
+
+  useEffect(() => {
+    if (!roomId || !deal) return;
+
+    const channel = supabase
+      .channel(`room-live-${roomId}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages", filter: `deal_id=eq.${roomId}` },
+        (payload) => {
+          setMessages((prev) =>
+            prev.some((m) => m.id === payload.new.id) ? prev : [...prev, payload.new]
+          );
+          setTimeout(() => chatBottomRef.current?.scrollIntoView({ behavior: "smooth" }), 90);
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "deals", filter: `id=eq.${roomId}` },
+        (payload) => setDeal(payload.new)
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [roomId, deal?.id]);
+
+  const handleCreateRoom = async (e) => {
+    e.preventDefault();
+    if (!newTitle.trim() || !partyAName.trim() || !partyBName.trim() || !partyBEmail.trim()) return;
+
+    if (!appliedPromo) {
+      setPromoError("Please apply promo code DOWNTOWN (Free) or CHAVANNI (₹1) to create a Deal Room.");
+      return;
+    }
+
+    setCreatingRoom(true);
+    const cleanAEmail = (partyAEmail || userEmail).trim().toLowerCase();
+    const cleanBEmail = partyBEmail.trim().toLowerCase();
+    const generatedId = `UDS-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+
+    const initialParticipants = [
+      { name: partyAName.trim(), email: cleanAEmail, role: "Party A", addedBy: "System" },
+      { name: partyBName.trim(), email: cleanBEmail, role: "Party B", addedBy: "System" }
+    ];
+
+    const { error } = await supabase.from("deals").insert({
+      id: generatedId,
+      title: newTitle.trim(),
+      customer_name: partyAName.trim(),
+      customer_email: cleanAEmail,
+      party_b_name: partyBName.trim(),
+      party_b_email: cleanBEmail,
+      participants: initialParticipants,
+      status: "active"
+    });
+
+    if (!error) {
+      await supabase.from("messages").insert([
+        {
+          deal_id: generatedId,
+          sender_role: "System",
+          sender_name: "Urjitam Deal Shield",
+          sender_email: cleanAEmail,
+          content: `[AUTO_GREETING]`
+        },
+        {
+          deal_id: generatedId,
+          sender_role: "System",
+          sender_name: "Urjitam Deal Shield",
+          sender_email: cleanAEmail,
+          content: `[AUTO_TC_PROMPT]`
+        }
+      ]);
+
+      const url = new URL(window.location.href);
+      url.searchParams.set("room", generatedId);
+      window.history.pushState({}, "", url.toString());
+      setRoomId(generatedId);
+      setNewTitle("");
+      setPartyAName("");
+      setPartyBName("");
+      setPartyBEmail("");
+      setAppliedPromo(null);
+      setPromoCodeInput("");
+    }
+    setCreatingRoom(false);
   };
 
   const enterSpecificRoom = (targetId) => {
@@ -398,7 +474,6 @@ export default function DealShieldApp() {
     url.searchParams.set("room", targetId);
     window.history.pushState({}, "", url.toString());
     setRoomId(targetId);
-    setOpenMenu("");
   };
 
   const returnToWorkspace = () => {
@@ -408,47 +483,7 @@ export default function DealShieldApp() {
     setRoomId("");
     setDeal(null);
     setMessages([]);
-    setOpenMenu("");
-    fetchUserAuthorizedRooms(userEmail, isAdminUser);
-  };
-
-  const handleCreateRoom = async (e) => {
-    e.preventDefault();
-    if (!newTitle.trim() || !partyAEmail.trim() || !partyBEmail.trim()) return;
-    setCreatingRoom(true);
-
-    const newRoomId = `DS-${Math.floor(100000 + Math.random() * 900000)}`;
-    const payload = {
-      id: newRoomId,
-      title: newTitle.trim(),
-      customer_name: partyAName.trim() || "Party A",
-      customer_email: partyAEmail.trim().toLowerCase(),
-      party_b_name: partyBName.trim() || "Party B",
-      party_b_email: partyBEmail.trim().toLowerCase(),
-      status: "active",
-      participants: []
-    };
-
-    const { error } = await supabase.from("deals").insert(payload);
-    if (error) {
-      alert("Could not create Deal Room: " + error.message);
-      setCreatingRoom(false);
-      return;
-    }
-
-    await supabase.from("messages").insert({
-      deal_id: newRoomId,
-      sender_role: "System",
-      sender_name: "Deal Shield",
-      sender_email: userEmail,
-      content: `🛡️ Protected Deal Room "${payload.title}" initialized. Both Party A and Party B must accept the Urjitam Deal Shield Terms & Conditions to unlock messaging.`
-    });
-
-    setCreatingRoom(false);
-    setNewTitle("");
-    setPartyBName("");
-    setPartyBEmail("");
-    enterSpecificRoom(newRoomId);
+    setLoginError("");
   };
   const currentIdentity = useMemo(() => {
     if (isAdminUser) {
@@ -469,52 +504,65 @@ export default function DealShieldApp() {
 
   const termsStatus = useMemo(() => computeTermsStatus(deal, messages), [deal, messages]);
 
-  const canUserAcceptTerms =
-    !isAdminUser &&
+  const canAcceptAsPartyA =
     deal &&
     deal.status === "active" &&
-    ((currentIdentity.role === "Party A" && !termsStatus.partyAAccepted) ||
-      (currentIdentity.role === "Party B" && !termsStatus.partyBAccepted));
+    !termsStatus.partyAAccepted &&
+    (currentIdentity.role === "Party A" || isAdminUser);
 
-  const handleAcceptTermsAndConditions = async () => {
-    if (!canUserAcceptTerms || acceptingTerms) return;
+  const canAcceptAsPartyB =
+    deal &&
+    deal.status === "active" &&
+    !termsStatus.partyBAccepted &&
+    (currentIdentity.role === "Party B" || isAdminUser);
+
+  const handleAcceptTermsForRole = async (targetRole) => {
+    if (acceptingTerms || !deal) return;
     setAcceptingTerms(true);
 
     const acceptedAt = new Date().toISOString();
-    const roleLabel = currentIdentity.role;
+    const acceptorName = isAdminUser
+      ? `${ADMIN_NAMES[userEmail] || "Urjitam Admin"} (Admin)`
+      : currentIdentity.name;
+
     const willUnlockBoth =
-      (roleLabel === "Party A" && termsStatus.partyBAccepted) ||
-      (roleLabel === "Party B" && termsStatus.partyAAccepted);
+      (targetRole === "Party A" && termsStatus.partyBAccepted) ||
+      (targetRole === "Party B" && termsStatus.partyAAccepted);
 
     const updateFields =
-      roleLabel === "Party A"
+      targetRole === "Party A"
         ? { party_a_tc_accepted: true }
         : { party_b_tc_accepted: true };
 
     await supabase.from("deals").update(updateFields).eq("id", roomId);
 
     const tcLogPayload = JSON.stringify({
-      role: roleLabel,
-      name: currentIdentity.name,
+      role: targetRole,
+      name: acceptorName,
       acceptedAt
     });
+
+    const partyDisplay =
+      targetRole === "Party A"
+        ? deal.customer_name || "Party A"
+        : deal.party_b_name || "Party B";
 
     await supabase.from("messages").insert([
       {
         deal_id: roomId,
         sender_role: "System",
-        sender_name: "Deal Shield",
+        sender_name: "Urjitam Deal Shield",
         sender_email: userEmail,
         content: `[TC_ACCEPT]${tcLogPayload}`
       },
       {
         deal_id: roomId,
         sender_role: "System",
-        sender_name: "Deal Shield",
+        sender_name: "Urjitam Deal Shield",
         sender_email: userEmail,
         content: willUnlockBoth
-          ? `[TC_NOTIFY]✓ Accepted by ${roleLabel} (${currentIdentity.name}) on ${formatDateTime(acceptedAt)}. Both parties have now accepted — Deal Room "${deal.title}" is now ACTIVE!`
-          : `[TC_NOTIFY]✓ Accepted by ${roleLabel} (${currentIdentity.name}) on ${formatDateTime(acceptedAt)}. Awaiting acceptance from ${roleLabel === "Party A" ? "Party B" : "Party A"}.`
+          ? `[TC_NOTIFY]✓ Terms & Conditions accepted for ${targetRole} (${partyDisplay}) on ${formatDateTime(acceptedAt)}. Both parties have now accepted — Chatting is now UNLOCKED!`
+          : `[TC_NOTIFY]✓ Terms & Conditions accepted for ${targetRole} (${partyDisplay}) on ${formatDateTime(acceptedAt)}. Awaiting acceptance from ${targetRole === "Party A" ? "Party B" : "Party A"}.`
       }
     ]);
 
@@ -646,7 +694,7 @@ export default function DealShieldApp() {
     await supabase.from("messages").insert({
       deal_id: roomId,
       sender_role: "System",
-      sender_name: "Deal Shield",
+      sender_name: "Urjitam Deal Shield",
       sender_email: userEmail,
       content: `[PIN_MSG]${JSON.stringify(pinObj)}`
     });
@@ -656,7 +704,7 @@ export default function DealShieldApp() {
     await supabase.from("messages").insert({
       deal_id: roomId,
       sender_role: "System",
-      sender_name: "Deal Shield",
+      sender_name: "Urjitam Deal Shield",
       sender_email: userEmail,
       content: `[UNPIN_MSG]`
     });
@@ -702,7 +750,7 @@ export default function DealShieldApp() {
         await supabase.from("messages").insert({
           deal_id: roomId,
           sender_role: "System",
-          sender_name: "Deal Shield",
+          sender_name: "Urjitam Deal Shield",
           sender_email: userEmail,
           content: `👤 ${currentIdentity.name} (${currentIdentity.role}) authorized ${cleanName} as a Member.`
         });
@@ -734,7 +782,7 @@ export default function DealShieldApp() {
         await supabase.from("messages").insert({
           deal_id: roomId,
           sender_role: "System",
-          sender_name: "Deal Shield",
+          sender_name: "Urjitam Deal Shield",
           sender_email: userEmail,
           content: `🚫 ${currentIdentity.name} removed Member ${memberObj.name} from this Deal Room.`
         });
@@ -786,7 +834,9 @@ export default function DealShieldApp() {
         m.sender_role !== "AdminSilentLog" &&
         !c.startsWith("[PIN_MSG]") &&
         !c.startsWith("[UNPIN_MSG]") &&
-        !c.startsWith("[TC_ACCEPT]")
+        !c.startsWith("[TC_ACCEPT]") &&
+        c !== "[AUTO_GREETING]" &&
+        c !== "[AUTO_TC_PROMPT]"
       );
     });
 
@@ -830,20 +880,9 @@ export default function DealShieldApp() {
   const PAGE_STYLES = `
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background: ${isLight ? "#f4f6f9" : "#0b1120"};
-      color: ${isLight ? "#1e293b" : "#e2e8f0"};
+      background: ${isLight ? "#f4f6fb" : "#071024"};
+      color: ${isLight ? "#0f172a" : "#e2e8f0"};
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    }
-    .ds-watermark {
-      position: fixed;
-      top: 52%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      width: min(500px, 78vw);
-      opacity: ${isLight ? "0.065" : "0.055"};
-      pointer-events: none;
-      z-index: 0;
-      user-select: none;
     }
     .ds-shell {
       display: flex;
@@ -851,27 +890,25 @@ export default function DealShieldApp() {
       height: 100vh;
       max-height: 100vh;
       overflow: hidden;
-      position: relative;
-      z-index: 1;
     }
     .ds-header {
-      background: ${isLight ? "linear-gradient(135deg, #1e3a8a 0%, #2563eb 78%, #0284c7 100%)" : "linear-gradient(135deg, #0f172a 0%, #1e3a8a 78%, #0369a1 100%)"};
+      background: linear-gradient(135deg, #0b193d 0%, #1d4ed8 65%, #2b83ea 100%);
       color: #ffffff;
-      padding: 12px 20px;
+      padding: 13px 20px;
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       gap: 10px;
-      box-shadow: 0 6px 20px rgba(2, 6, 23, 0.28);
+      box-shadow: 0 6px 20px rgba(11, 25, 61, 0.25);
       z-index: 30;
     }
     .ds-subribbon {
-      background: ${isLight ? "#e8eef7" : "#111b33"};
-      border-bottom: 1px solid ${isLight ? "#cbd5e1" : "#263659"};
+      background: ${isLight ? "#eef4ff" : "#0f1c3d"};
+      border-bottom: 1px solid ${isLight ? "#cbd8f5" : "#1e3266"};
       padding: 8px 20px;
       font-size: 12px;
-      color: ${isLight ? "#334155" : "#cbd5e1"};
+      color: ${isLight ? "#1e293b" : "#cbd5e1"};
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
@@ -889,8 +926,8 @@ export default function DealShieldApp() {
       border-bottom: none;
     }
     .ds-pin-bar {
-      background: ${isLight ? "#eff6ff" : "#16223d"};
-      border-bottom: 1px solid ${isLight ? "#bfdbfe" : "#2d4270"};
+      background: ${isLight ? "#eff6ff" : "#13234d"};
+      border-bottom: 1px solid ${isLight ? "#bfdbfe" : "#264085"};
       padding: 8px 20px;
       display: flex;
       justify-content: space-between;
@@ -905,52 +942,61 @@ export default function DealShieldApp() {
       display: flex;
       flex-direction: column;
       gap: 12px;
-      position: relative;
-      z-index: 2;
     }
     .ds-msg {
       max-width: 78%;
-      padding: 11px 15px;
+      padding: 12px 16px;
       border-radius: 14px;
       font-size: 14px;
-      line-height: 1.5;
+      line-height: 1.52;
       word-break: break-word;
-      box-shadow: 0 3px 12px rgba(2, 6, 23, 0.08);
+      box-shadow: 0 3px 12px rgba(11, 25, 61, 0.08);
     }
     .ds-msg.mine {
       align-self: flex-end;
-      background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+      background: linear-gradient(135deg, #1d4ed8 0%, #2b83ea 100%);
       color: #ffffff;
       border-bottom-right-radius: 4px;
     }
     .ds-msg.other {
       align-self: flex-start;
-      background: ${isLight ? "#ffffff" : "#16213a"};
-      border: 1px solid ${isLight ? "#cbd5e1" : "#2a3c63"};
-      color: ${isLight ? "#1e293b" : "#f1f5f9"};
+      background: ${isLight ? "#ffffff" : "#101e42"};
+      border: 1px solid ${isLight ? "#d4dff7" : "#22376e"};
+      color: ${isLight ? "#0f172a" : "#f1f5f9"};
+      border-bottom-left-radius: 4px;
+    }
+    .ds-msg.bot-bubble {
+      align-self: flex-start;
+      width: 100%;
+      max-width: 650px;
+      background: ${isLight ? "#ffffff" : "#101e42"};
+      border: 1.5px solid ${isLight ? "#bfdbfe" : "#2563eb"};
+      border-left: 4px solid #2b83ea;
+      color: ${isLight ? "#0f172a" : "#f1f5f9"};
+      border-radius: 14px;
       border-bottom-left-radius: 4px;
     }
     .ds-msg.system {
       align-self: center;
       max-width: 90%;
-      background: ${isLight ? "#e2e8f0" : "#152038"};
-      border: 1px solid ${isLight ? "#cbd5e1" : "#293a5e"};
-      color: ${isLight ? "#334155" : "#cbd5e1"};
+      background: ${isLight ? "#e8effc" : "#122147"};
+      border: 1px solid ${isLight ? "#cbd8f5" : "#22376e"};
+      color: ${isLight ? "#1e3a8a" : "#cbd5e1"};
       font-size: 12.5px;
       text-align: center;
       border-radius: 11px;
     }
     .ds-msg.tc-accepted {
-      align-self: center;
-      max-width: 90%;
+      align-self: flex-start;
+      max-width: 650px;
       background: ${isLight ? "#ecfdf5" : "rgba(16, 185, 129, 0.16)"};
       border: 1.5px solid #10b981;
+      border-left: 4px solid #10b981;
       color: ${isLight ? "#065f46" : "#6ee7b7"};
       font-size: 13px;
       font-weight: 700;
-      text-align: center;
       border-radius: 12px;
-      padding: 10px 16px;
+      padding: 10px 15px;
     }
     .ds-msg.ticket {
       align-self: center;
@@ -980,7 +1026,7 @@ export default function DealShieldApp() {
     .ds-member-pill {
       display: inline-flex;
       align-items: center;
-      background: ${isLight ? "#e2e8f0" : "#1e2d4f"};
+      background: ${isLight ? "#e2e8f0" : "#1a2c59"};
       color: ${isLight ? "#475569" : "#94a3b8"};
       font-size: 10.5px;
       font-weight: 700;
@@ -988,7 +1034,7 @@ export default function DealShieldApp() {
       border-radius: 999px;
     }
     .ds-quote-box {
-      background: rgba(15, 23, 42, 0.24);
+      background: rgba(11, 25, 61, 0.24);
       border-left: 3px solid #38bdf8;
       padding: 6px 10px;
       border-radius: 7px;
@@ -1013,26 +1059,26 @@ export default function DealShieldApp() {
       padding: 0;
     }
     .ds-composer {
-      background: ${isLight ? "#ffffff" : "#111b33"};
-      border-top: 1px solid ${isLight ? "#cbd5e1" : "#263659"};
+      background: ${isLight ? "#ffffff" : "#0d1836"};
+      border-top: 1px solid ${isLight ? "#cbd8f5" : "#1e3266"};
       padding: 12px 20px;
       z-index: 20;
     }
     .ds-input {
       width: 100%;
-      background: ${isLight ? "#f8fafc" : "#0b1120"};
-      border: 1.5px solid ${isLight ? "#cbd5e1" : "#334770"};
+      background: ${isLight ? "#f8faff" : "#071024"};
+      border: 1.5px solid ${isLight ? "#cbd8f5" : "#264085"};
       color: ${isLight ? "#0f172a" : "#f1f5f9"};
       padding: 10px 14px;
       border-radius: 10px;
       font-size: 14px;
       outline: none;
     }
-    .ds-input:focus { border-color: #3b82f6; }
+    .ds-input:focus { border-color: #2b83ea; }
     .ds-btn {
-      background: ${isLight ? "#f1f5f9" : "#1b2847"};
-      border: 1px solid ${isLight ? "#cbd5e1" : "#334770"};
-      color: ${isLight ? "#1e293b" : "#e2e8f0"};
+      background: ${isLight ? "#eef4ff" : "#14244d"};
+      border: 1px solid ${isLight ? "#cbd8f5" : "#264085"};
+      color: ${isLight ? "#0b193d" : "#e2e8f0"};
       padding: 8px 13px;
       border-radius: 9px;
       font-size: 12.5px;
@@ -1044,10 +1090,10 @@ export default function DealShieldApp() {
       white-space: nowrap;
       text-decoration: none;
     }
-    .ds-btn:hover { background: #2563eb; border-color: #3b82f6; color: #ffffff; }
+    .ds-btn:hover { background: #2b83ea; border-color: #2b83ea; color: #ffffff; }
     .ds-btn-primary {
-      background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-      border-color: #3b82f6;
+      background: linear-gradient(135deg, #1d4ed8 0%, #2b83ea 100%);
+      border-color: #2b83ea;
       color: #ffffff;
     }
     .ds-btn-green {
@@ -1074,19 +1120,19 @@ export default function DealShieldApp() {
       position: absolute;
       right: 0;
       top: calc(100% + 6px);
-      background: ${isLight ? "#ffffff" : "#152038"};
-      border: 1px solid ${isLight ? "#cbd5e1" : "#334770"};
+      background: ${isLight ? "#ffffff" : "#101e42"};
+      border: 1px solid ${isLight ? "#cbd8f5" : "#264085"};
       border-radius: 12px;
       min-width: 225px;
       padding: 6px;
-      box-shadow: 0 14px 34px rgba(2, 6, 23, 0.35);
+      box-shadow: 0 14px 34px rgba(11, 25, 61, 0.35);
       z-index: 60;
     }
     .ds-dd-item {
       width: 100%;
       background: transparent;
       border: none;
-      color: ${isLight ? "#1e293b" : "#e2e8f0"};
+      color: ${isLight ? "#0f172a" : "#e2e8f0"};
       padding: 9px 11px;
       border-radius: 8px;
       font-size: 13px;
@@ -1097,20 +1143,18 @@ export default function DealShieldApp() {
       align-items: center;
       text-decoration: none;
     }
-    .ds-dd-item:hover { background: ${isLight ? "#eff6ff" : "#223257"}; }
+    .ds-dd-item:hover { background: ${isLight ? "#eff6ff" : "#1b316b"}; }
     .ds-card {
-      background: ${isLight ? "#ffffff" : "#131c31"};
-      border: 1px solid ${isLight ? "#cbd5e1" : "#263659"};
+      background: ${isLight ? "#ffffff" : "#0f1c3d"};
+      border: 1px solid ${isLight ? "#cbd8f5" : "#22376e"};
       border-radius: 16px;
       padding: 24px;
-      box-shadow: ${isLight ? "0 10px 28px rgba(15, 23, 42, 0.06)" : "0 14px 36px rgba(2, 6, 23, 0.45)"};
-      position: relative;
-      z-index: 2;
+      box-shadow: ${isLight ? "0 10px 28px rgba(11, 25, 61, 0.07)" : "0 14px 36px rgba(2, 6, 23, 0.45)"};
     }
   `;
   if (authLoading) {
     return (
-      <div style={{ minHeight: "100vh", background: isLight ? "#f4f6f9" : "#0b1120", color: isLight ? "#1e3a8a" : "#93c5fd", display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div style={{ minHeight: "100vh", background: isLight ? "#f4f6fb" : "#071024", color: isLight ? "#0b193d" : "#93c5fd", display: "flex", alignItems: "center", justifyContent: "center" }}>
         Loading Urjitam Deal Shield...
       </div>
     );
@@ -1120,11 +1164,15 @@ export default function DealShieldApp() {
     return (
       <>
         <style>{PAGE_STYLES}</style>
-        <div onContextMenu={(e) => e.preventDefault()} style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, position: "relative" }}>
-          <img src="/deal-shield-logo.png" alt="" aria-hidden="true" className="ds-watermark" />
+        <div onContextMenu={(e) => e.preventDefault()} style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
           <div className="ds-card" style={{ width: "100%", maxWidth: 440 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-              <img src="/deal-shield-logo.png" alt="Deal Shield By Urjitam Group" style={{ height: 48, objectFit: "contain" }} />
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+              <div>
+                <h1 style={{ fontSize: 20, fontWeight: 800, color: isLight ? "#0b193d" : "#ffffff" }}>
+                  🛡️ Urjitam Deal Shield
+                </h1>
+                <span style={{ fontSize: 11.5, color: "#2b83ea", fontWeight: 700 }}>By Urjitam Group</span>
+              </div>
               <button type="button" onClick={() => toggleThemeMode(isLight ? "dark" : "light")} className="ds-btn">
                 {isLight ? "🌙 Dark" : "☀️ Light"}
               </button>
@@ -1162,21 +1210,17 @@ export default function DealShieldApp() {
       <>
         <style>{PAGE_STYLES}</style>
         <div onContextMenu={(e) => e.preventDefault()} className="ds-shell" style={{ overflowY: "auto" }}>
-          <img src="/deal-shield-logo.png" alt="" aria-hidden="true" className="ds-watermark" />
           <div className="ds-header">
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <img src="/deal-shield-logo.png" alt="Deal Shield" style={{ height: 42, objectFit: "contain", background: "rgba(255,255,255,0.92)", padding: "3px 8px", borderRadius: 9 }} />
-              <div>
-                <h1 style={{ fontSize: 18, fontWeight: 800 }}>Deal Room Workspace</h1>
-                <span style={{ fontSize: 11.5, color: "#bae6fd" }}>By Urjitam Group</span>
-              </div>
+            <div>
+              <h1 style={{ fontSize: 19, fontWeight: 800 }}>🛡️ Urjitam Deal Shield</h1>
+              <span style={{ fontSize: 11.5, color: "#bfdbfe" }}>Deal Room Workspace • By Urjitam Group</span>
             </div>
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               <button type="button" onClick={() => toggleThemeMode(isLight ? "dark" : "light")} className="ds-btn-header">
                 {isLight ? "🌙 Dark" : "☀️ Light"}
               </button>
               {isAdminUser && (
-                <a href="/admin" className="ds-btn-header" style={{ background: "#f59e0b", borderColor: "#fbbf24", color: "#0f172a", fontWeight: 800 }}>
+                <a href="/admin" className="ds-btn-header" style={{ background: "#f59e0b", borderColor: "#fbbf24", color: "#0b193d", fontWeight: 800 }}>
                   🛡️ Admin Console →
                 </a>
               )}
@@ -1184,12 +1228,12 @@ export default function DealShieldApp() {
             </div>
           </div>
 
-          <div style={{ maxWidth: 780, width: "100%", margin: "28px auto", padding: "0 16px", position: "relative", zIndex: 2 }}>
+          <div style={{ maxWidth: 780, width: "100%", margin: "28px auto", padding: "0 16px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 16 }}>
               <div style={{ fontSize: 13, color: isLight ? "#475569" : "#94a3b8" }}>
                 Signed in as <strong>{userEmail}</strong>{" "}
                 {isAdminUser && (
-                  <span style={{ background: "#f59e0b", color: "#0f172a", fontWeight: 800, fontSize: 10.5, padding: "2px 8px", borderRadius: 999, marginLeft: 4 }}>
+                  <span style={{ background: "#f59e0b", color: "#0b193d", fontWeight: 800, fontSize: 10.5, padding: "2px 8px", borderRadius: 999, marginLeft: 4 }}>
                     ADMIN MODE
                   </span>
                 )}
@@ -1266,7 +1310,7 @@ export default function DealShieldApp() {
               <div className="ds-card">
                 <h2 style={{ fontSize: 18, fontWeight: 800, marginBottom: 6 }}>Create New Deal Room</h2>
                 <p style={{ fontSize: 12.5, color: isLight ? "#475569" : "#94a3b8", marginBottom: 16 }}>
-                  Enter the Project Name and Party A / Party B details. Both personal and corporate email domains are supported.
+                  Enter the Project Name, Party A / Party B details, and apply your Promo Code to unlock room access.
                 </p>
                 <form onSubmit={handleCreateRoom} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                   <div>
@@ -1293,18 +1337,47 @@ export default function DealShieldApp() {
                       <input type="email" required value={partyBEmail} onChange={(e) => setPartyBEmail(e.target.value)} placeholder="partyb@company.com" className="ds-input" />
                     </div>
                   </div>
-                  <button disabled={creatingRoom} type="submit" className="ds-btn ds-btn-primary" style={{ justifyContent: "center", padding: 12, fontSize: 14, marginTop: 6 }}>
-                    {creatingRoom ? "Creating Deal Room..." : "🛡️ Launch Protected Deal Room"}
-                  </button>
-                </form>
-              </div>
-            )}
-          </div>
-        </div>
-      </>
-    );
-  }
-  return (
+
+                  <div style={{ padding: 14, borderRadius: 12, background: isLight ? "#eef4ff" : "#0b1530", border: `1px solid ${isLight ? "#bfdbfe" : "#264085"}` }}>
+                    <label style={{ fontSize: 12, fontWeight: 800, display: "block", marginBottom: 6 }}>
+                      🎟️ Apply Promo Code *
+                    </label>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <input
+                        type="text"
+                        value={promoCodeInput}
+                        onChange={(e) => setPromoCodeInput(e.target.value.toUpperCase())}
+                        placeholder="Enter DOWNTOWN or CHAVANNI"
+                        className="ds-input"
+                        style={{ textTransform: "uppercase", fontWeight: 700 }}
+                      />
+                      <button type="button" onClick={handleApplyPromoCode} className="ds-btn ds-btn-primary">
+                        Apply Code
+                      </button>
+                    </div>
+                    {appliedPromo && (
+                      <div style={{ marginTop: 8, fontSize: 12.5, fontWeight: 700, color: "#10b981" }}>
+                        ✓ Promo Code <strong>{appliedPromo.code}</strong> Applied — {appliedPromo.label}
+                      </div>
+                    )}
+                    {promoError && (
+<div style={{ marginTop: 8, fontSize: 12, fontWeight: 600, color: "#ef4444" }}>
+{promoError}
+
+)}
+<button disabled={creatingRoom} type="submit" className="ds-btn ds-btn-primary" style={{ justifyContent: "center", padding: 12, fontSize: 14, marginTop: 4 }}>
+{creatingRoom
+? "Creating Deal Room..."
+: appliedPromo
+? appliedPromo.amount === 0
+? "🛡️ Launch Deal Room (FREE with DOWNTOWN)"
+: "💳 Confirm ₹1 Payment & Launch Deal Room (CHAVANNI)"
+: "🛡️ Apply Promo Code to Launch Deal Room"}
+)}
+</>
+);
+}
+return (
     <>
       <style>{PAGE_STYLES}</style>
       <div
@@ -1312,30 +1385,21 @@ export default function DealShieldApp() {
         className="ds-shell"
         onClick={() => openMenu && setOpenMenu("")}
       >
-        <img src="/deal-shield-logo.png" alt="" aria-hidden="true" className="ds-watermark" />
-
         <div className="ds-header">
-          <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
-            <img
-              src="/deal-shield-logo.png"
-              alt="Deal Shield"
-              style={{ height: 42, objectFit: "contain", background: "rgba(255,255,255,0.94)", padding: "3px 8px", borderRadius: 9, flexShrink: 0 }}
-            />
-            <div style={{ minWidth: 0 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.05em", color: "#bae6fd" }}>
-                  DEAL SHIELD • BY URJITAM GROUP
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 11.5, fontWeight: 800, letterSpacing: "0.04em", color: "#bfdbfe" }}>
+                🛡️ URJITAM DEAL SHIELD
+              </span>
+              {isAdminUser && (
+                <span style={{ background: "#f59e0b", border: "1.5px solid #fef08a", color: "#0b193d", fontSize: 10.5, fontWeight: 900, padding: "2px 10px", borderRadius: 999 }}>
+                  🛡️ ADMIN MODE
                 </span>
-                {isAdminUser && (
-                  <span style={{ background: "#f59e0b", border: "1.5px solid #fef08a", color: "#0f172a", fontSize: 10.5, fontWeight: 900, padding: "2px 10px", borderRadius: 999, boxShadow: "0 0 12px rgba(245, 158, 11, 0.5)" }}>
-                    🛡️ ADMIN MODE
-                  </span>
-                )}
-              </div>
-              <h1 style={{ fontSize: 20, fontWeight: 800, marginTop: 2, color: "#ffffff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {deal?.title || (dealLoading ? "Loading Project..." : "Protected Deal Room")}
-              </h1>
+              )}
             </div>
+            <h1 style={{ fontSize: 20, fontWeight: 800, marginTop: 2, color: "#ffffff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {deal?.title || (dealLoading ? "Loading Project..." : "Protected Deal Room")}
+            </h1>
           </div>
 
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }} onClick={(e) => e.stopPropagation()}>
@@ -1452,10 +1516,10 @@ export default function DealShieldApp() {
         {activePin && (
           <div className="ds-pin-bar" onClick={() => jumpToMessage(activePin.id)} title="Click to jump to pinned message">
             <div style={{ minWidth: 0 }}>
-              <span style={{ fontSize: 11, fontWeight: 700, color: "#3b82f6", display: "block" }}>
+              <span style={{ fontSize: 11, fontWeight: 700, color: "#2b83ea", display: "block" }}>
                 📌 Pinned by {activePin.sender}
               </span>
-              <span style={{ fontSize: 13, color: isLight ? "#1e293b" : "#e2e8f0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "block" }}>
+              <span style={{ fontSize: 13, color: isLight ? "#0f172a" : "#e2e8f0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "block" }}>
                 {activePin.snippet}
               </span>
             </div>
@@ -1475,7 +1539,7 @@ export default function DealShieldApp() {
           </div>
         )}
         {!dealLoading && !deal ? (
-          <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 32, textAlign: "center", position: "relative", zIndex: 2 }}>
+          <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 32, textAlign: "center" }}>
             <h3 style={{ color: "#ef4444", marginBottom: 8, fontSize: 18 }}>Deal Room Not Accessible</h3>
             <p style={{ fontSize: 13, color: isLight ? "#475569" : "#94a3b8", marginBottom: 16 }}>
               {loginError || "This Deal Room was not found or your email is not authorized."}
@@ -1487,123 +1551,85 @@ export default function DealShieldApp() {
             <div className="ds-chat-stream" onScroll={handleChatScrollAndIdle}>
               {deal && (
                 <>
-                  <div
-                    style={{
-                      alignSelf: "center",
-                      width: "100%",
-                      maxWidth: 720,
-                      background: isLight ? "#eff6ff" : "#15223d",
-                      border: "1.5px solid #3b82f6",
-                      borderRadius: 14,
-                      padding: "14px 18px",
-                      color: isLight ? "#1e3a8a" : "#dbeafe",
-                      boxShadow: "0 4px 16px rgba(2, 6, 23, 0.1)"
-                    }}
-                  >
-                    <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 4 }}>
-                      👋 Welcome to Urjitam Deal Shield — {deal.title}
+                  <div className="ds-msg bot-bubble">
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, fontSize: 11.5, color: "#2b83ea", fontWeight: 800 }}>
+                      <span>🛡️ Urjitam Deal Shield Team • Automated Message</span>
+                      <span style={{ opacity: 0.75, fontWeight: 600 }}>{formatDateTime(deal.created_at)}</span>
                     </div>
-                    <p style={{ fontSize: 13, lineHeight: 1.55 }}>
-                      Greetings <strong>{deal.customer_name || "Party A"}</strong> (Party A) and{" "}
-                      <strong>{deal.party_b_name || "Party B"}</strong> (Party B)! Your dedicated Deal Room for{" "}
-                      <strong>{deal.title}</strong> was created on <strong>{formatDateTime(deal.created_at)}</strong>.
-                      All discussions, terms, and documents shared here are permanently timestamped for mutual transparency and accountability.
-                    </p>
+                    <div style={{ fontSize: 13.5, lineHeight: 1.65, display: "flex", flexDirection: "column", gap: 8 }}>
+                      <div>👋 <strong>Welcome to Urjitam Deal Shield!</strong></div>
+                      <div>Dear Parties,</div>
+                      <div>Your deal room is now active.</div>
+                      <div>Please use this group for all deal-related communication, updates, confirmations, and discussions.</div>
+                      <div>Both parties are requested to keep Urjitam Deal Shield informed about any changes, concerns, or issues throughout the project.</div>
+                      <div>Urjitam Deal Shield will act as a Project Observer to ensure clear communication and proper coordination.</div>
+                      <div>Let&apos;s keep this deal transparent and smooth!</div>
+                      <div style={{ marginTop: 4 }}>
+                        <strong>Team Urjitam Deal Shield</strong><br />
+                        <span style={{ fontSize: 12, color: isLight ? "#475569" : "#94a3b8" }}>By Urjitam Group</span>
+                      </div>
+                    </div>
                   </div>
 
-                  <div
-                    style={{
-                      alignSelf: "center",
-                      width: "100%",
-                      maxWidth: 720,
-                      background: termsStatus.bothAccepted
-                        ? isLight
-                          ? "#ecfdf5"
-                          : "#112923"
-                        : isLight
-                        ? "#fffbeb"
-                        : "#241e14",
-                      border: `1.5px solid ${termsStatus.bothAccepted ? "#10b981" : "#f59e0b"}`,
-                      borderRadius: 14,
-                      padding: "16px 18px",
-                      boxShadow: "0 6px 18px rgba(2, 6, 23, 0.12)"
-                    }}
-                  >
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
-                      <span style={{ fontSize: 14, fontWeight: 800, color: termsStatus.bothAccepted ? (isLight ? "#065f46" : "#6ee7b7") : (isLight ? "#92400e" : "#fcd34d") }}>
-                        📜 Urjitam Deal Shield (UDS) — Deal Terms &amp; Conditions
-                      </span>
-                      <a
-                        href="/terms"
-                        target="_blank"
-                        rel="noreferrer"
-                        style={{
-                          background: "#1e3a8a",
-                          color: "#ffffff",
-                          fontSize: 12,
-                          fontWeight: 700,
-                          padding: "6px 12px",
-                          borderRadius: 8,
-                          textDecoration: "none",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 5
-                        }}
-                      >
-                        📄 Read Full Terms &amp; Conditions (Read-Only PDF) ↗
-                      </a>
+                  <div className="ds-msg bot-bubble">
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, fontSize: 11.5, color: "#2b83ea", fontWeight: 800 }}>
+                      <span>📜 Urjitam Deal Shield Team • Terms &amp; Conditions</span>
+                      <span style={{ opacity: 0.75, fontWeight: 600 }}>{formatDateTime(deal.created_at)}</span>
                     </div>
 
-                    <p style={{ fontSize: 12.5, color: isLight ? "#334155" : "#cbd5e1", lineHeight: 1.55, marginBottom: 12 }}>
-                      Only <strong>Party A</strong> and <strong>Party B</strong> are required to review and accept the official Urjitam Deal Shield (UDS) Terms &amp; Conditions before messaging begins. Anyone in this room can click the link above at any time to review the exact accepted document.
-                    </p>
+                    <div style={{ fontSize: 13.5, lineHeight: 1.6, marginBottom: 12 }}>
+                      Before starting communication in this Deal Room, both <strong>Party A ({deal.customer_name || "Party A"})</strong> and <strong>Party B ({deal.party_b_name || "Party B"})</strong> are requested to review and accept the official <strong>Urjitam Deal Shield Terms &amp; Conditions</strong>:
+                    </div>
 
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", justifyContent: "space-between" }}>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                        <span
-                          style={{
-                            padding: "5px 11px",
-                            borderRadius: 999,
-                            fontSize: 12,
-                            fontWeight: 700,
-                            background: termsStatus.partyAAccepted ? "rgba(16, 185, 129, 0.2)" : "rgba(148, 163, 184, 0.16)",
-                            border: `1px solid ${termsStatus.partyAAccepted ? "#10b981" : "#64748b"}`,
-                            color: termsStatus.partyAAccepted ? (isLight ? "#047857" : "#34d399") : (isLight ? "#475569" : "#94a3b8")
-                          }}
-                        >
+                    <div style={{ marginBottom: 14 }}>
+                      <button
+                        type="button"
+                        onClick={() => setShowTermsModal(true)}
+                        className="ds-btn ds-btn-primary"
+                        style={{ padding: "8px 14px", fontSize: 12.5 }}
+                      >
+                        📄 Open &amp; Read Terms &amp; Conditions
+                      </button>
+                    </div>
+
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: 12, borderRadius: 10, background: isLight ? "#f4f7ff" : "#0b1530", border: `1px solid ${isLight ? "#cbd8f5" : "#1e3266"}` }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                        <span style={{ fontSize: 12.5, fontWeight: 700 }}>
                           {termsStatus.partyAAccepted
-                            ? `✓ Party A (${deal.customer_name || "Party A"}): Accepted`
-                            : `⏳ Party A (${deal.customer_name || "Party A"}): Pending`}
+                            ? `✅ Party A (${deal.customer_name || "Party A"}) — Accepted`
+                            : `⏳ Party A (${deal.customer_name || "Party A"}) — Pending`}
                         </span>
-
-                        <span
-                          style={{
-                            padding: "5px 11px",
-                            borderRadius: 999,
-                            fontSize: 12,
-                            fontWeight: 700,
-                            background: termsStatus.partyBAccepted ? "rgba(16, 185, 129, 0.2)" : "rgba(148, 163, 184, 0.16)",
-                            border: `1px solid ${termsStatus.partyBAccepted ? "#10b981" : "#64748b"}`,
-                            color: termsStatus.partyBAccepted ? (isLight ? "#047857" : "#34d399") : (isLight ? "#475569" : "#94a3b8")
-                          }}
-                        >
-                          {termsStatus.partyBAccepted
-                            ? `✓ Party B (${deal.party_b_name || "Party B"}): Accepted`
-                            : `⏳ Party B (${deal.party_b_name || "Party B"}): Pending`}
-                        </span>
+                        {canAcceptAsPartyA && (
+                          <button
+                            disabled={acceptingTerms}
+                            type="button"
+                            onClick={() => handleAcceptTermsForRole("Party A")}
+                            className="ds-btn ds-btn-green"
+                            style={{ padding: "6px 14px", fontSize: 12 }}
+                          >
+                            {acceptingTerms ? "Saving..." : "✓ Accept as Party A"}
+                          </button>
+                        )}
                       </div>
 
-                      {canUserAcceptTerms && (
-                        <button
-                          disabled={acceptingTerms}
-                          type="button"
-                          onClick={handleAcceptTermsAndConditions}
-                          className="ds-btn ds-btn-green"
-                          style={{ padding: "9px 16px", fontSize: 13, fontWeight: 800 }}
-                        >
-                          {acceptingTerms ? "Recording Acceptance..." : `✓ Accept Terms & Conditions (${currentIdentity.role})`}
-                        </button>
-                      )}
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                        <span style={{ fontSize: 12.5, fontWeight: 700 }}>
+                          {termsStatus.partyBAccepted
+                            ? `✅ Party B (${deal.party_b_name || "Party B"}) — Accepted`
+                            : `⏳ Party B (${deal.party_b_name || "Party B"}) — Pending`}
+                        </span>
+                        {canAcceptAsPartyB && (
+                          <button
+                            disabled={acceptingTerms}
+                            type="button"
+                            onClick={() => handleAcceptTermsForRole("Party B")}
+                            className="ds-btn ds-btn-green"
+                            style={{ padding: "6px 14px", fontSize: 12 }}
+                          >
+                            {acceptingTerms ? "Saving..." : "✓ Accept as Party B"}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </>
@@ -1614,7 +1640,9 @@ export default function DealShieldApp() {
                   m.sender_role === "AdminSilentLog" ||
                   raw.startsWith("[PIN_MSG]") ||
                   raw.startsWith("[UNPIN_MSG]") ||
-                  raw.startsWith("[TC_ACCEPT]")
+                  raw.startsWith("[TC_ACCEPT]") ||
+                  raw === "[AUTO_GREETING]" ||
+                  raw === "[AUTO_TC_PROMPT]"
                 ) {
                   return null;
                 }
@@ -1626,6 +1654,9 @@ export default function DealShieldApp() {
                       ref={(el) => { msgRefs.current[m.id] = el; }}
                       className="ds-msg tc-accepted"
                     >
+                      <div style={{ fontSize: 11, opacity: 0.85, marginBottom: 3 }}>
+                        🛡️ Urjitam Deal Shield Team • {formatDateTime(m.created_at)}
+                      </div>
                       {stripEmails(raw.slice(11))}
                     </div>
                   );
@@ -1700,14 +1731,14 @@ export default function DealShieldApp() {
                           href={m.file_url}
                           target="_blank"
                           rel="noreferrer"
-                          style={{ color: isMine ? "#bae6fd" : "#3b82f6", fontSize: 12, fontWeight: 600, textDecoration: "underline" }}
+                          style={{ color: isMine ? "#bae6fd" : "#2b83ea", fontSize: 12, fontWeight: 600, textDecoration: "underline" }}
                         >
                           📎 {m.file_name}
                         </a>
                       </div>
                     )}
 
-                    {!isSys && !isLocked && termsStatus.bothAccepted && (
+                    {!isSys && !isLocked && (termsStatus.bothAccepted || isAdminUser) && (
                       <div className="ds-msg-actions">
                         <button type="button" onClick={() => startReplyTo(m, displayBody)} className="ds-msg-action-btn">
                           ↩ Reply
@@ -1737,9 +1768,9 @@ export default function DealShieldApp() {
               ) : (
                 <form onSubmit={handleSendMessage} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                   {replyingTo && (
-                    <div style={{ background: isLight ? "#eff6ff" : "#182440", borderLeft: "3px solid #3b82f6", padding: "7px 12px", borderRadius: 8, fontSize: 12, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <div style={{ background: isLight ? "#eff6ff" : "#13234d", borderLeft: "3px solid #2b83ea", padding: "7px 12px", borderRadius: 8, fontSize: 12, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                       <div style={{ minWidth: 0 }}>
-                        <div style={{ fontWeight: 700, color: "#3b82f6" }}>↩ Replying to {replyingTo.sender}</div>
+                        <div style={{ fontWeight: 700, color: "#2b83ea" }}>↩ Replying to {replyingTo.sender}</div>
                         <div style={{ color: isLight ? "#475569" : "#cbd5e1", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {replyingTo.snippet}
                         </div>
@@ -1749,7 +1780,7 @@ export default function DealShieldApp() {
                   )}
 
                   {selectedFile && (
-                    <div style={{ background: isLight ? "#f1f5f9" : "#182440", border: "1px solid #3b82f6", padding: "6px 12px", borderRadius: 8, fontSize: 12, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <div style={{ background: isLight ? "#f1f5f9" : "#13234d", border: "1px solid #2b83ea", padding: "6px 12px", borderRadius: 8, fontSize: 12, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                       <span>📎 Ready to upload: <strong>{selectedFile.name}</strong></span>
                       <button type="button" onClick={() => { setSelectedFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }} style={{ background: "none", border: "none", color: "#ef4444", cursor: "pointer" }}>✕</button>
                     </div>
@@ -1780,19 +1811,78 @@ export default function DealShieldApp() {
                       placeholder="Type a timestamped message..."
                       className="ds-input"
                     />
-                    <button disabled={sendingMsg} type="submit" className="ds-btn ds-btn-primary" style={{ padding: "0 20px", fontSize: 13 }}>
-                      {sendingMsg ? "Sending..." : "Send"}
+<button disabled={sendingMsg} type="submit" className="ds-btn ds-btn-primary" style={{ padding: "0 20px", fontSize: 13 }}>
+{sendingMsg ? "Sending..." : "Send"}
+)}
+</>
+)}
+{showTermsModal && (
+          <div
+            onClick={() => setShowTermsModal(false)}
+            style={{ position: "fixed", inset: 0, background: "rgba(7, 16, 36, 0.85)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}
+          >
+            <div onClick={(e) => e.stopPropagation()} className="ds-card" style={{ width: "100%", maxWidth: 680, maxHeight: "88vh", display: "flex", flexDirection: "column", padding: 22 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingBottom: 12, borderBottom: `1px solid ${isLight ? "#cbd8f5" : "#22376e"}` }}>
+                <div>
+                  <h3 style={{ fontSize: 17, fontWeight: 800 }}>📜 Urjitam Deal Shield — Terms &amp; Conditions</h3>
+                  <span style={{ fontSize: 11.5, color: "#2b83ea", fontWeight: 700 }}>Read-Only Governance Agreement • By Urjitam Group</span>
+                </div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <a href="/terms" target="_blank" rel="noreferrer" className="ds-btn" style={{ fontSize: 11.5 }}>
+                    Open Full Page ↗
+                  </a>
+                  <button type="button" onClick={() => setShowTermsModal(false)} className="ds-btn" style={{ padding: "4px 10px" }}>✕</button>
+                </div>
+              </div>
+
+              <div style={{ overflowY: "auto", padding: "14px 4px", fontSize: 13, lineHeight: 1.65, display: "flex", flexDirection: "column", gap: 10 }}>
+                <p><strong>1. Platform Role &amp; Neutral Project Observer:</strong> Urjitam Deal Shield (&ldquo;UDS&rdquo;), operated by Urjitam Group, acts strictly as a neutral digital workspace and Project Observer. UDS is not a party, broker, guarantor, escrow trustee, or legal representative to any commercial transaction between Party A and Party B.</p>
+                <p><strong>2. Mutual Acceptance Requirement:</strong> Both Party A and Party B must formally accept these Terms &amp; Conditions before initiating communication inside the Deal Room.</p>
+                <p><strong>3. Transparency &amp; Full Disclosure:</strong> Both parties agree to use this Deal Room for all material deal-related communication, updates, confirmations, and milestones, and to keep Urjitam Deal Shield informed of any changes, delays, concerns, or issues.</p>
+                <p><strong>4. Immutable Timestamped Records:</strong> All messages, files, and acceptances recorded inside the Deal Room are permanently timestamped for mutual accountability and dispute prevention.</p>
+                <p><strong>5. Confidentiality &amp; Read-Only Backups:</strong> Participants shall not share unauthorized screenshots or external disclosures. Official backups are generated strictly as locked Read-Only files stamped with the exact download date and time.</p>
+                <p><strong>6. Governing Law &amp; Jurisdiction:</strong> These Terms &amp; Conditions are governed by the laws of India, with exclusive jurisdiction in Pune, Maharashtra.</p>
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, paddingTop: 12, borderTop: `1px solid ${isLight ? "#cbd8f5" : "#22376e"}` }}>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {canAcceptAsPartyA && (
+                    <button
+                      disabled={acceptingTerms}
+                      type="button"
+                      onClick={() => {
+                        handleAcceptTermsForRole("Party A");
+                        setShowTermsModal(false);
+                      }}
+                      className="ds-btn ds-btn-green"
+                    >
+                      ✓ Accept as Party A
                     </button>
-                  </div>
-                </form>
-              )}
+                  )}
+                  {canAcceptAsPartyB && (
+                    <button
+                      disabled={acceptingTerms}
+                      type="button"
+                      onClick={() => {
+                        handleAcceptTermsForRole("Party B");
+                        setShowTermsModal(false);
+                      }}
+                      className="ds-btn ds-btn-green"
+                    >
+                      ✓ Accept as Party B
+                    </button>
+                  )}
+                </div>
+                <button type="button" onClick={() => setShowTermsModal(false)} className="ds-btn">Close</button>
+              </div>
             </div>
-          </>
+          </div>
         )}
+
         {membersModalOpen && (
           <div
             onClick={() => setMembersModalOpen(false)}
-            style={{ position: "fixed", inset: 0, background: "rgba(2, 6, 23, 0.8)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}
+            style={{ position: "fixed", inset: 0, background: "rgba(7, 16, 36, 0.82)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}
           >
             <div onClick={(e) => e.stopPropagation()} className="ds-card" style={{ width: "100%", maxWidth: 470 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
@@ -1808,8 +1898,8 @@ export default function DealShieldApp() {
                   <div
                     key={`${m.name}-${idx}`}
                     style={{
-                      background: m.isMainParty ? (isLight ? "#ecfdf5" : "rgba(16, 185, 129, 0.1)") : (isLight ? "#f8fafc" : "#0b1120"),
-                      border: `1.5px solid ${m.isMainParty ? "#10b981" : (isLight ? "#cbd5e1" : "#263659")}`,
+                      background: m.isMainParty ? (isLight ? "#ecfdf5" : "rgba(16, 185, 129, 0.1)") : (isLight ? "#f8faff" : "#071024"),
+                      border: `1.5px solid ${m.isMainParty ? "#10b981" : (isLight ? "#cbd8f5" : "#22376e")}`,
                       borderRadius: 10,
                       padding: "10px 12px",
                       display: "flex",
@@ -1849,7 +1939,7 @@ export default function DealShieldApp() {
               </div>
 
               {!isLocked && (
-                <form onSubmit={handleAddParticipant} style={{ borderTop: `1px solid ${isLight ? "#e2e8f0" : "#263659"}`, paddingTop: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+                <form onSubmit={handleAddParticipant} style={{ borderTop: `1px solid ${isLight ? "#e2e8f0" : "#22376e"}`, paddingTop: 14, display: "flex", flexDirection: "column", gap: 10 }}>
                   <div style={{ fontSize: 13, fontWeight: 700 }}>➕ Authorize New Member</div>
                   <input type="text" required value={newMemberName} onChange={(e) => setNewMemberName(e.target.value)} placeholder="Member Full Name *" className="ds-input" />
                   <input type="email" required value={newMemberEmail} onChange={(e) => setNewMemberEmail(e.target.value)} placeholder="Member Personal or Corporate Email *" className="ds-input" />
@@ -1862,8 +1952,8 @@ export default function DealShieldApp() {
           </div>
         )}
         {ticketModalOpen && (
-          <div style={{ position: "fixed", inset: 0, background: "rgba(2, 6, 23, 0.82)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}>
-            <div className="ds-card" style={{ width: "100%", maxWidth: 440, border: "1.5px solid #3b82f6" }}>
+          <div style={{ position: "fixed", inset: 0, background: "rgba(7, 16, 36, 0.82)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}>
+            <div className="ds-card" style={{ width: "100%", maxWidth: 440, border: "1.5px solid #2b83ea" }}>
               <h3 style={{ fontSize: 18, marginBottom: 6 }}>🎫 Raise Support Ticket</h3>
               <p style={{ fontSize: 12, color: isLight ? "#64748b" : "#94a3b8", marginBottom: 14 }}>
                 Project: <strong>{deal?.title || "Deal Room"}</strong>
@@ -1871,11 +1961,24 @@ export default function DealShieldApp() {
               <form onSubmit={handleRaiseTicketSubmit} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 700, display: "block", marginBottom: 4 }}>Company Name</label>
-                  <input type="text" value={ticketCompany} onChange={(e) => setTicketCompany(e.target.value)} placeholder="Your company name..." className="ds-input" />
+                  <input
+                    type="text"
+                    value={ticketCompany}
+                    onChange={(e) => setTicketCompany(e.target.value)}
+                    placeholder="Your company name..."
+                    className="ds-input"
+                  />
                 </div>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 700, display: "block", marginBottom: 4 }}>Contact Phone Number *</label>
-                  <input type="tel" required value={ticketPhone} onChange={(e) => setTicketPhone(e.target.value)} placeholder="+91 98765 43210" className="ds-input" />
+                  <input
+                    type="tel"
+                    required
+                    value={ticketPhone}
+                    onChange={(e) => setTicketPhone(e.target.value)}
+                    placeholder="+91 98765 43210"
+                    className="ds-input"
+                  />
                 </div>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 700, display: "block", marginBottom: 4 }}>Support Details / Query *</label>
@@ -1890,7 +1993,9 @@ export default function DealShieldApp() {
                   />
                 </div>
                 <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 6 }}>
-                  <button type="button" onClick={() => setTicketModalOpen(false)} className="ds-btn">Cancel</button>
+                  <button type="button" onClick={() => setTicketModalOpen(false)} className="ds-btn">
+                    Cancel
+                  </button>
                   <button disabled={submittingTicket} type="submit" className="ds-btn ds-btn-primary">
                     {submittingTicket ? "Submitting..." : "Submit Ticket"}
                   </button>
@@ -1903,15 +2008,17 @@ export default function DealShieldApp() {
         {backupConfirmModal && (
           <div
             onClick={() => setBackupConfirmModal(false)}
-            style={{ position: "fixed", inset: 0, background: "rgba(2, 6, 23, 0.78)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}
+            style={{ position: "fixed", inset: 0, background: "rgba(7, 16, 36, 0.8)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}
           >
             <div onClick={(e) => e.stopPropagation()} className="ds-card" style={{ width: "100%", maxWidth: 420 }}>
               <h3 style={{ fontSize: 16, fontWeight: 800, marginBottom: 8 }}>🔒 Backup</h3>
-              <p style={{ fontSize: 13, color: isLight ? "#475569" : "#cbd5e1", lineHeight: 1.55, marginBottom: 16 }}>
+              <p style={{ fontSize: 13, color: isLight ? "#475569" : "#94a3b8", lineHeight: 1.55, marginBottom: 16 }}>
                 Your backup will be generated and downloaded as a locked <strong>Read-Only file</strong> stamped with the current date and time so it cannot be edited.
               </p>
               <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
-                <button type="button" onClick={() => setBackupConfirmModal(false)} className="ds-btn">Cancel</button>
+                <button type="button" onClick={() => setBackupConfirmModal(false)} className="ds-btn">
+                  Cancel
+                </button>
                 <button
                   type="button"
                   onClick={() => {
