@@ -22,23 +22,6 @@ const ADMIN_NAMES = {
   "admin@urjitam.com": "Urjitam Admin"
 };
 
-const WELCOME_GREETING_MESSAGE = `👋 *Welcome to Urjitam Deal Shield!*
-
-Dear Parties,
-
-Your deal room is now active.
-
-Please use this group for all deal-related communication, updates, confirmations, and discussions.
-
-Both parties are requested to keep Urjitam Deal Shield informed about any changes, concerns, or issues throughout the project.
-
-Urjitam Deal Shield will act as a Project Observer to ensure clear communication and proper coordination.
-
-Let's keep this deal transparent and smooth!
-
-Team Urjitam Deal Shield
-By Urjitam Group`;
-
 function formatDateTime(ts) {
   if (!ts) return "";
   const d = new Date(ts);
@@ -109,7 +92,6 @@ function parseTicketMessage(body) {
 
   return { company, raisedBy, role, query };
 }
-
 function computeTermsStatus(dealObj, msgList) {
   if (!dealObj) {
     return { partyAAccepted: false, partyBAccepted: false, bothAccepted: false, label: "Pending Both Parties" };
@@ -137,6 +119,7 @@ function computeTermsStatus(dealObj, msgList) {
 
   return { partyAAccepted, partyBAccepted, bothAccepted, label };
 }
+
 export default function DealRoomApp() {
   const [theme, setTheme] = useState("light");
   const [userEmail, setUserEmail] = useState("");
@@ -195,7 +178,6 @@ export default function DealRoomApp() {
   const idleTimerRef = useRef(null);
 
   const isAdminUser = useMemo(() => ADMIN_EMAILS.includes(userEmail), [userEmail]);
-
   const handleChatScrollAndIdle = () => {
     setRibbonHidden(true);
     if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
@@ -226,7 +208,7 @@ export default function DealRoomApp() {
     if (savedTheme === "light" || savedTheme === "dark") setTheme(savedTheme);
 
     const params = new URLSearchParams(window.location.search);
-    const urlRoom = (params.get("room") || "").trim();
+    const urlRoom = (params.get("room") || params.get("id") || "").trim();
     if (urlRoom) setRoomId(urlRoom);
 
     const saved = (localStorage.getItem("ds_verified_email") || "").trim().toLowerCase();
@@ -236,6 +218,7 @@ export default function DealRoomApp() {
     }
     setAuthLoading(false);
   }, []);
+
   const toggleThemeMode = (nextTheme) => {
     setTheme(nextTheme);
     localStorage.setItem("ds_theme", nextTheme);
@@ -312,10 +295,10 @@ export default function DealRoomApp() {
         .from("deals")
         .select("*")
         .eq("id", roomId)
-        .single();
+        .maybeSingle();
 
       if (error || !roomData) {
-        setLoginError("Deal Room not found. Check your invite link.");
+        setLoginError(error ? `Database error: ${error.message}` : "Deal Room not found. Check your invite link.");
         setVerifyingLogin(false);
         return;
       }
@@ -349,10 +332,11 @@ export default function DealRoomApp() {
       .from("deals")
       .select("*")
       .eq("id", targetRoomId)
-      .single();
+      .maybeSingle();
 
     if (error || !roomData) {
       setDeal(null);
+      setLoginError(error ? `Unable to load room: ${error.message}` : `Deal Room "${targetRoomId}" was not found.`);
       setDealLoading(false);
       return;
     }
@@ -372,7 +356,7 @@ export default function DealRoomApp() {
     const { data: msgList } = await supabase
       .from("messages")
       .select("*")
-      .eq("deal_id", targetRoomId)
+      .eq("deal_id", roomData.id)
       .order("created_at", { ascending: true });
 
     setMessages(msgList || []);
@@ -384,10 +368,10 @@ export default function DealRoomApp() {
     if (!roomId || !deal) return;
 
     const channel = supabase
-      .channel(`room-live-${roomId}`)
+      .channel(`room-live-${deal.id}`)
       .on(
         "postgres_changes",
-        { event: "INSERT", schema: "public", table: "messages", filter: `deal_id=eq.${roomId}` },
+        { event: "INSERT", schema: "public", table: "messages", filter: `deal_id=eq.${deal.id}` },
         (payload) => {
           setMessages((prev) =>
             prev.some((m) => m.id === payload.new.id) ? prev : [...prev, payload.new]
@@ -397,7 +381,7 @@ export default function DealRoomApp() {
       )
       .on(
         "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "deals", filter: `id=eq.${roomId}` },
+        { event: "UPDATE", schema: "public", table: "deals", filter: `id=eq.${deal.id}` },
         (payload) => setDeal(payload.new)
       )
       .subscribe();
@@ -485,6 +469,7 @@ export default function DealRoomApp() {
     setMessages([]);
     setLoginError("");
   };
+
   const currentIdentity = useMemo(() => {
     if (isAdminUser) {
       return {
@@ -619,6 +604,7 @@ export default function DealRoomApp() {
     });
     return list;
   }, [deal]);
+
   const handleSendMessage = async (e) => {
     e.preventDefault();
     if (!deal || deal.status !== "active") return;
@@ -667,7 +653,6 @@ export default function DealRoomApp() {
     setSendingMsg(false);
     setTimeout(() => chatBottomRef.current?.scrollIntoView({ behavior: "smooth" }), 90);
   };
-
   const startReplyTo = (m, cleanText) => {
     setReplyingTo({
       id: m.id,
@@ -760,7 +745,6 @@ export default function DealRoomApp() {
     }
     setSavingMember(false);
   };
-
   const handleRemoveParticipant = async (memberObj) => {
     if (!deal || !memberObj.removable) return;
     if (!window.confirm(`Remove ${memberObj.name} from this Deal Room?`)) return;
@@ -1205,6 +1189,7 @@ export default function DealRoomApp() {
       </>
     );
   }
+
   if (!roomId) {
     return (
       <>
@@ -1307,6 +1292,7 @@ export default function DealRoomApp() {
                 )}
               </div>
             ) : (
+
               <div className="ds-card">
                 <h2 style={{ fontSize: 18, fontWeight: 800, marginBottom: 6 }}>Create New Deal Room</h2>
                 <p style={{ fontSize: 12.5, color: isLight ? "#475569" : "#94a3b8", marginBottom: 16 }}>
@@ -1360,7 +1346,7 @@ export default function DealRoomApp() {
                         ✓ Promo Code <strong>{appliedPromo.code}</strong> Applied — {appliedPromo.label}
                       </div>
                     )}
-                                        {promoError && (
+                    {promoError && (
                       <div style={{ marginTop: 8, fontSize: 12, fontWeight: 600, color: "#ef4444" }}>
                         {promoError}
                       </div>
@@ -1384,8 +1370,7 @@ export default function DealRoomApp() {
       </>
     );
   }
-
-return (
+  return (
     <>
       <style>{PAGE_STYLES}</style>
       <div
@@ -1642,6 +1627,7 @@ return (
                   </div>
                 </>
               )}
+
               {messages.map((m) => {
                 const raw = String(m.content || "");
                 if (
@@ -1763,7 +1749,6 @@ return (
 
               <div ref={chatBottomRef} />
             </div>
-
             <div className="ds-composer">
               {isLocked ? (
                 <div style={{ background: "rgba(239,68,68,0.14)", border: "1px solid #ef4444", color: isLight ? "#b91c1c" : "#fca5a5", padding: 12, borderRadius: 11, textAlign: "center", fontSize: 13, fontWeight: 600 }}>
@@ -1818,7 +1803,7 @@ return (
                       }}
                       placeholder="Type a timestamped message..."
                       className="ds-input"
-                              />
+                    />
                     <button disabled={sendingMsg} type="submit" className="ds-btn ds-btn-primary" style={{ padding: "0 20px", fontSize: 13 }}>
                       {sendingMsg ? "Sending..." : "Send"}
                     </button>
@@ -1828,121 +1813,37 @@ return (
             </div>
           </>
         )}
-        {showTermsModal && (
-
-          <div
-            onClick={() => setShowTermsModal(false)}
-            style={{ position: "fixed", inset: 0, background: "rgba(7, 16, 36, 0.85)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}
-          >
-            <div onClick={(e) => e.stopPropagation()} className="ds-card" style={{ width: "100%", maxWidth: 680, maxHeight: "88vh", display: "flex", flexDirection: "column", padding: 22 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingBottom: 12, borderBottom: `1px solid ${isLight ? "#cbd8f5" : "#22376e"}` }}>
-                <div>
-                  <h3 style={{ fontSize: 17, fontWeight: 800 }}>📜 Urjitam Deal Shield — Terms &amp; Conditions</h3>
-                  <span style={{ fontSize: 11.5, color: "#2b83ea", fontWeight: 700 }}>Read-Only Governance Agreement • By Urjitam Group</span>
-                </div>
-                <div style={{ display: "flex", gap: 8 }}>
-                  <a href="/terms" target="_blank" rel="noreferrer" className="ds-btn" style={{ fontSize: 11.5 }}>
-                    Open Full Page ↗
-                  </a>
-                  <button type="button" onClick={() => setShowTermsModal(false)} className="ds-btn" style={{ padding: "4px 10px" }}>✕</button>
-                </div>
-              </div>
-
-              <div style={{ overflowY: "auto", padding: "14px 4px", fontSize: 13, lineHeight: 1.65, display: "flex", flexDirection: "column", gap: 10 }}>
-                <p><strong>1. Platform Role &amp; Neutral Project Observer:</strong> Urjitam Deal Shield (&ldquo;UDS&rdquo;), operated by Urjitam Group, acts strictly as a neutral digital workspace and Project Observer. UDS is not a party, broker, guarantor, escrow trustee, or legal representative to any commercial transaction between Party A and Party B.</p>
-                <p><strong>2. Mutual Acceptance Requirement:</strong> Both Party A and Party B must formally accept these Terms &amp; Conditions before initiating communication inside the Deal Room.</p>
-                <p><strong>3. Transparency &amp; Full Disclosure:</strong> Both parties agree to use this Deal Room for all material deal-related communication, updates, confirmations, and milestones, and to keep Urjitam Deal Shield informed of any changes, delays, concerns, or issues.</p>
-                <p><strong>4. Immutable Timestamped Records:</strong> All messages, files, and acceptances recorded inside the Deal Room are permanently timestamped for mutual accountability and dispute prevention.</p>
-                <p><strong>5. Confidentiality &amp; Read-Only Backups:</strong> Participants shall not share unauthorized screenshots or external disclosures. Official backups are generated strictly as locked Read-Only files stamped with the exact download date and time.</p>
-                <p><strong>6. Governing Law &amp; Jurisdiction:</strong> These Terms &amp; Conditions are governed by the laws of India, with exclusive jurisdiction in Pune, Maharashtra.</p>
-              </div>
-
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, paddingTop: 12, borderTop: `1px solid ${isLight ? "#cbd8f5" : "#22376e"}` }}>
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  {canAcceptAsPartyA && (
-                    <button
-                      disabled={acceptingTerms}
-                      type="button"
-                      onClick={() => {
-                        handleAcceptTermsForRole("Party A");
-                        setShowTermsModal(false);
-                      }}
-                      className="ds-btn ds-btn-green"
-                    >
-                      ✓ Accept as Party A
-                    </button>
-                  )}
-                  {canAcceptAsPartyB && (
-                    <button
-                      disabled={acceptingTerms}
-                      type="button"
-                      onClick={() => {
-                        handleAcceptTermsForRole("Party B");
-                        setShowTermsModal(false);
-                      }}
-                      className="ds-btn ds-btn-green"
-                    >
-                      ✓ Accept as Party B
-                    </button>
-                  )}
-                </div>
-                <button type="button" onClick={() => setShowTermsModal(false)} className="ds-btn">Close</button>
-              </div>
-            </div>
-          </div>
-        )}
-
         {membersModalOpen && (
-          <div
-            onClick={() => setMembersModalOpen(false)}
-            style={{ position: "fixed", inset: 0, background: "rgba(7, 16, 36, 0.82)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}
-          >
-            <div onClick={(e) => e.stopPropagation()} className="ds-card" style={{ width: "100%", maxWidth: 470 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-                <h3 style={{ fontSize: 18, fontWeight: 800 }}>👥 Group Members ({groupMembersList.length})</h3>
-                <button type="button" onClick={() => setMembersModalOpen(false)} className="ds-btn" style={{ padding: "4px 9px" }}>✕</button>
+          <div style={{ position: "fixed", inset: 0, background: "rgba(7, 16, 36, 0.72)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 100 }}>
+            <div className="ds-card" style={{ width: "100%", maxWidth: 480, maxHeight: "88vh", overflowY: "auto" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+                <h3 style={{ fontSize: 17, fontWeight: 800 }}>👥 Authorized Group Members</h3>
+                <button type="button" onClick={() => setMembersModalOpen(false)} style={{ background: "none", border: "none", color: "#94a3b8", fontSize: 18, cursor: "pointer" }}>✕</button>
               </div>
-              <p style={{ fontSize: 12, color: isLight ? "#475569" : "#94a3b8", marginBottom: 14 }}>
-                <strong>Party A</strong> and <strong>Party B</strong> are the primary deal parties. Additional authorized users join as Members.
-              </p>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 240, overflowY: "auto", marginBottom: 16 }}>
-                {groupMembersList.map((m, idx) => (
-                  <div
-                    key={`${m.name}-${idx}`}
-                    style={{
-                      background: m.isMainParty ? (isLight ? "#ecfdf5" : "rgba(16, 185, 129, 0.1)") : (isLight ? "#f8faff" : "#071024"),
-                      border: `1.5px solid ${m.isMainParty ? "#10b981" : (isLight ? "#cbd8f5" : "#22376e")}`,
-                      borderRadius: 10,
-                      padding: "10px 12px",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: 8
-                    }}
-                  >
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 16 }}>
+                {groupMembersList.map((mem, idx) => (
+                  <div key={idx} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", borderRadius: 10, background: isLight ? "#f4f7ff" : "#0b1530", border: `1px solid ${isLight ? "#cbd8f5" : "#1e3266"}` }}>
                     <div>
-                      <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
-                        <span style={{ fontSize: 13.5, fontWeight: 800 }}>{m.name}</span>
-                        {m.isMainParty ? (
-                          <span className="ds-party-pill-green">★ {m.role} (Main)</span>
+                      <div style={{ fontWeight: 700, fontSize: 13.5, display: "flex", alignItems: "center", gap: 6 }}>
+                        <span>{mem.name}</span>
+                        {mem.isMainParty ? (
+                          <span className="ds-party-pill-green">★ {mem.role}</span>
                         ) : (
-                          <span className="ds-member-pill">Member</span>
+                          <span className="ds-member-pill">{mem.role}</span>
                         )}
                       </div>
-                      {!m.isMainParty && m.addedBy && m.addedBy !== "System" && (
-                        <div style={{ fontSize: 11, color: isLight ? "#64748b" : "#94a3b8", marginTop: 3 }}>
-                          Added by {m.addedBy}
-                        </div>
-                      )}
+                      <div style={{ fontSize: 11.5, color: isLight ? "#64748b" : "#94a3b8", marginTop: 2 }}>
+                        {isAdminUser ? mem.email : (mem.isMainParty ? "Verified Main Party" : "Authorized Member")}
+                      </div>
                     </div>
-                    {m.removable && !isLocked && (
+                    {mem.removable && !isLocked && (
                       <button
                         disabled={savingMember}
                         type="button"
-                        onClick={() => handleRemoveParticipant(m)}
+                        onClick={() => handleRemoveParticipant(mem)}
                         className="ds-btn"
-                        style={{ color: "#ef4444", borderColor: "rgba(239, 68, 68, 0.45)", padding: "5px 9px", fontSize: 11 }}
+                        style={{ color: "#ef4444", borderColor: "#ef4444", padding: "5px 10px", fontSize: 11.5 }}
                       >
                         Remove
                       </button>
@@ -1952,95 +1853,112 @@ return (
               </div>
 
               {!isLocked && (
-                <form onSubmit={handleAddParticipant} style={{ borderTop: `1px solid ${isLight ? "#e2e8f0" : "#22376e"}`, paddingTop: 14, display: "flex", flexDirection: "column", gap: 10 }}>
-                  <div style={{ fontSize: 13, fontWeight: 700 }}>➕ Authorize New Member</div>
-                  <input type="text" required value={newMemberName} onChange={(e) => setNewMemberName(e.target.value)} placeholder="Member Full Name *" className="ds-input" />
-                  <input type="email" required value={newMemberEmail} onChange={(e) => setNewMemberEmail(e.target.value)} placeholder="Member Personal or Corporate Email *" className="ds-input" />
+                <form onSubmit={handleAddParticipant} style={{ borderTop: `1px solid ${isLight ? "#cbd8f5" : "#1e3266"}`, paddingTop: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 700 }}>➕ Authorize New Member</div>
+                  <input
+                    type="text"
+                    required
+                    value={newMemberName}
+                    onChange={(e) => setNewMemberName(e.target.value)}
+                    placeholder="Member Full Name"
+                    className="ds-input"
+                  />
+                  <input
+                    type="email"
+                    required
+                    value={newMemberEmail}
+                    onChange={(e) => setNewMemberEmail(e.target.value)}
+                    placeholder="Member Email Address"
+                    className="ds-input"
+                  />
                   <button disabled={savingMember} type="submit" className="ds-btn ds-btn-primary" style={{ justifyContent: "center", padding: 10 }}>
-                    {savingMember ? "Adding Member..." : "✓ Authorize Member"}
+                    {savingMember ? "Adding Member..." : "Add Member to Deal Room"}
                   </button>
                 </form>
               )}
             </div>
           </div>
         )}
-        {ticketModalOpen && (
-          <div style={{ position: "fixed", inset: 0, background: "rgba(7, 16, 36, 0.82)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}>
-            <div className="ds-card" style={{ width: "100%", maxWidth: 440, border: "1.5px solid #2b83ea" }}>
-              <h3 style={{ fontSize: 18, marginBottom: 6 }}>🎫 Raise Support Ticket</h3>
-              <p style={{ fontSize: 12, color: isLight ? "#64748b" : "#94a3b8", marginBottom: 14 }}>
-                Project: <strong>{deal?.title || "Deal Room"}</strong>
-              </p>
-              <form onSubmit={handleRaiseTicketSubmit} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                <div>
-                  <label style={{ fontSize: 12, fontWeight: 700, display: "block", marginBottom: 4 }}>Company Name</label>
-                  <input
-                    type="text"
-                    value={ticketCompany}
-                    onChange={(e) => setTicketCompany(e.target.value)}
-                    placeholder="Your company name..."
-                    className="ds-input"
-                  />
-                </div>
-                <div>
-                  <label style={{ fontSize: 12, fontWeight: 700, display: "block", marginBottom: 4 }}>Contact Phone Number *</label>
-                  <input
-                    type="tel"
-                    required
-                    value={ticketPhone}
-                    onChange={(e) => setTicketPhone(e.target.value)}
-                    placeholder="+91 98765 43210"
-                    className="ds-input"
-                  />
-                </div>
-                <div>
-                  <label style={{ fontSize: 12, fontWeight: 700, display: "block", marginBottom: 4 }}>Support Details / Query *</label>
-                  <textarea
-                    required
-                    rows={3}
-                    value={ticketQuery}
-                    onChange={(e) => setTicketQuery(e.target.value)}
-                    placeholder="Describe your issue or request for Urjitam Deal Shield Team..."
-                    className="ds-input"
-                    style={{ resize: "vertical" }}
-                  />
-                </div>
-                <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 6 }}>
-                  <button type="button" onClick={() => setTicketModalOpen(false)} className="ds-btn">
-                    Cancel
-                  </button>
-                  <button disabled={submittingTicket} type="submit" className="ds-btn ds-btn-primary">
-                    {submittingTicket ? "Submitting..." : "Submit Ticket"}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
 
         {backupConfirmModal && (
-          <div
-            onClick={() => setBackupConfirmModal(false)}
-            style={{ position: "fixed", inset: 0, background: "rgba(7, 16, 36, 0.8)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}
-          >
-            <div onClick={(e) => e.stopPropagation()} className="ds-card" style={{ width: "100%", maxWidth: 420 }}>
-              <h3 style={{ fontSize: 16, fontWeight: 800, marginBottom: 8 }}>🔒 Backup</h3>
-              <p style={{ fontSize: 13, color: isLight ? "#475569" : "#94a3b8", lineHeight: 1.55, marginBottom: 16 }}>
-                Your backup will be generated and downloaded as a locked <strong>Read-Only file</strong> stamped with the current date and time so it cannot be edited.
+          <div style={{ position: "fixed", inset: 0, background: "rgba(7, 16, 36, 0.72)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 100 }}>
+            <div className="ds-card" style={{ width: "100%", maxWidth: 440 }}>
+              <h3 style={{ fontSize: 17, fontWeight: 800, marginBottom: 8 }}>🔒 Download Certified Read-Only Backup</h3>
+              <p style={{ fontSize: 13, color: isLight ? "#475569" : "#94a3b8", lineHeight: 1.55, marginBottom: 18 }}>
+                This exports a timestamped read-only transcript of all messages, Terms &amp; Conditions acceptance logs, and attachment records for <strong>{deal?.title || roomId}</strong>.
               </p>
-              <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
                 <button type="button" onClick={() => setBackupConfirmModal(false)} className="ds-btn">
                   Cancel
                 </button>
                 <button
                   type="button"
                   onClick={() => {
-                    setBackupConfirmModal(false);
                     downloadReadOnlyChatBackup();
+                    setBackupConfirmModal(false);
                   }}
                   className="ds-btn ds-btn-primary"
                 >
-                  ✓ Download Read-Only File
+                  ⬇ Download Backup (.txt)
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {ticketModalOpen && (
+          <div style={{ position: "fixed", inset: 0, background: "rgba(7, 16, 36, 0.72)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 100 }}>
+            <div className="ds-card" style={{ width: "100%", maxWidth: 460 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                <h3 style={{ fontSize: 17, fontWeight: 800 }}>🎫 Raise Support Ticket</h3>
+                <button type="button" onClick={() => setTicketModalOpen(false)} style={{ background: "none", border: "none", color: "#94a3b8", fontSize: 18, cursor: "pointer" }}>✕</button>
+              </div>
+              <form onSubmit={handleRaiseTicketSubmit} style={{ display: "flex", flexDirection: "column", gap: 11 }}>
+                <input
+                  type="text"
+                  value={ticketCompany}
+                  onChange={(e) => setTicketCompany(e.target.value)}
+                  placeholder="Company / Organization Name (Optional)"
+                  className="ds-input"
+                />
+                <input
+                  type="tel"
+                  required
+                  value={ticketPhone}
+                  onChange={(e) => setTicketPhone(e.target.value)}
+                  placeholder="Contact Phone Number *"
+                  className="ds-input"
+                />
+                <textarea
+                  required
+                  rows={4}
+                  value={ticketQuery}
+                  onChange={(e) => setTicketQuery(e.target.value)}
+                  placeholder="Describe the issue, escalation, or support needed..."
+                  className="ds-input"
+                  style={{ resize: "vertical" }}
+                />
+                <button disabled={submittingTicket} type="submit" className="ds-btn ds-btn-primary" style={{ justifyContent: "center", padding: 11 }}>
+                  {submittingTicket ? "Submitting Ticket..." : "Submit Support Ticket"}
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {showTermsModal && (
+          <div style={{ position: "fixed", inset: 0, background: "rgba(7, 16, 36, 0.76)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 110 }}>
+            <div className="ds-card" style={{ width: "100%", maxWidth: 680, maxHeight: "88vh", display: "flex", flexDirection: "column" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingBottom: 12, borderBottom: `1px solid ${isLight ? "#cbd8f5" : "#1e3266"}` }}>
+                <h3 style={{ fontSize: 17, fontWeight: 800 }}>📜 Urjitam Deal Shield — Terms &amp; Conditions</h3>
+                <button type="button" onClick={() => setShowTermsModal(false)} style={{ background: "none", border: "none", color: "#94a3b8", fontSize: 18, cursor: "pointer" }}>✕</button>
+              </div>
+              <div style={{ overflowY: "auto", padding: "14px 4px", fontSize: 13, lineHeight: 1.65, whiteSpace: "pre-wrap", flex: 1 }}>
+                {TERMS_AND_CONDITIONS_TEXT}
+              </div>
+              <div style={{ paddingTop: 12, borderTop: `1px solid ${isLight ? "#cbd8f5" : "#1e3266"}`, display: "flex", justifyContent: "flex-end", gap: 10 }}>
+                <button type="button" onClick={() => setShowTermsModal(false)} className="ds-btn ds-btn-primary">
+                  Close Document
                 </button>
               </div>
             </div>
