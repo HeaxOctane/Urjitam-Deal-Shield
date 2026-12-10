@@ -9,17 +9,14 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL || "https://supabase.co",
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "placeholder-anon-key"
 );
-
 const ADMIN_EMAILS = [
-  "info@urjitam.com",
-  "tohexaoctane@gmail.com.com"
+  "tohexaoctane@gmail.com",
+  "your-second-email@domain.com"
 ];
 
 const ADMIN_NAMES = {
-  "ceo@urjitam.com": "CEO — Urjitam Group",
-  "info@urjitam.com": "Urjitam Info Desk",
-  "support@urjitam.com": "Urjitam Support Team",
-  "admin@urjitam.com": "Urjitam Admin"
+  "tohexaoctane@gmail.com": "Urjitam Super Admin",
+  "your-second-email@domain.com": "Urjitam Co-Admin"
 };
 
 const PROMO_CODES = {
