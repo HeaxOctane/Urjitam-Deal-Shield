@@ -68,6 +68,7 @@ export default function AdminCommandCenter() {
   const [busyRoomId, setBusyRoomId] = useState("");
   const [deleteModalRoom, setDeleteModalRoom] = useState(null);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [backupConfirmModal, setBackupConfirmModal] = useState(null);
 
   useEffect(() => {
     const saved = localStorage.getItem("ds_theme_mode");
@@ -597,9 +598,22 @@ export default function AdminCommandCenter() {
               </button>
             </div>
 
-            <button onClick={exportVisibleDealsCsv} className="adm-btn adm-btn-green" title="Download current view as Excel CSV">
+                       <button
+              type="button"
+              onClick={() =>
+                setBackupConfirmModal({
+                  title: "Download Admin CSV Report?",
+                  fileType: `Excel CSV Backup (${visibleDeals.length} Rooms)`,
+                  description: `This will export all visible room details, party records, and ticket logs for the "${filterTab.toUpperCase()}" view to your device.`,
+                  onConfirm: () => exportVisibleDealsCsv()
+                })
+              }
+              className="adm-btn adm-btn-green"
+              title="Download current view as Excel CSV"
+            >
               📊 Export CSV ({visibleDeals.length})
             </button>
+
             <button onClick={loadAllRooms} className="adm-btn">↻ Refresh</button>
             <button onClick={() => supabase.auth.signOut()} className="adm-btn">Sign Out</button>
           </div>
@@ -824,12 +838,22 @@ export default function AdminCommandCenter() {
                     </div>
                   )}
                 </div>
-
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6, justifyContent: isTicketView ? "flex-start" : "flex-end" }}>
-                  <button type="button" onClick={() => downloadOfflineTranscript(room, "Backup")} className="adm-btn" title="Download HTML transcript">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setBackupConfirmModal({
+                        title: `Download Room ${room.id} Backup?`,
+                        fileType: "Official HTML Audit Transcript",
+                        description: `This will download a complete offline HTML backup of all chat messages, timestamps, and file links for Room "${room.id}".`,
+                        onConfirm: () => downloadOfflineTranscript(room, "Backup")
+                      })
+                    }
+                    className="adm-btn"
+                    title="Download HTML transcript"
+                  >
                     📥 Backup
                   </button>
-
                   {room.status !== "active" && (
                     <button disabled={isBusy} type="button" onClick={() => changeRoomStatus(room, "active")} className="adm-btn adm-btn-green">
                       {room.status === "archived" ? "♻️ Restore" : "✓ Activate"}
@@ -897,8 +921,7 @@ export default function AdminCommandCenter() {
                   className="adm-btn"
                 >
                   Cancel
-                </button>
-                <button
+                               <button
                   type="button"
                   disabled={deleteConfirmText.trim().toUpperCase() !== "DELETE" || busyRoomId === deleteModalRoom.id}
                   onClick={executeDeleteWithAutoBackup}
@@ -906,6 +929,81 @@ export default function AdminCommandCenter() {
                   style={{ background: deleteConfirmText.trim().toUpperCase() === "DELETE" ? "#dc2626" : undefined, color: "#fff" }}
                 >
                   {busyRoomId === deleteModalRoom.id ? "Backing up & Deleting..." : "Backup & Delete Room"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {backupConfirmModal && (
+          <div
+            onClick={() => setBackupConfirmModal(null)}
+            style={{
+              position: "fixed",
+              inset: 0,
+              background: "rgba(2, 6, 23, 0.78)",
+              backdropFilter: "blur(4px)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              zIndex: 9999,
+              padding: 16
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: "100%",
+                maxWidth: 420,
+                background: isLight ? "#ffffff" : "#0b1833",
+                border: `1.5px solid ${isLight ? "#cbd5e1" : "#2d5599"}`,
+                borderRadius: 18,
+                padding: 24,
+                boxShadow: "0 20px 50px rgba(0, 0, 0, 0.65)",
+                color: isLight ? "#0f172a" : "#f8fafc"
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
+                <span
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: 10,
+                    background: isLight ? "#dbeafe" : "rgba(37, 99, 235, 0.22)",
+                    color: "#3b82f6",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: 18,
+                    flexShrink: 0
+                  }}
+                >
+                  🛡️
+                </span>
+                <div>
+                  <h3 style={{ fontSize: 16, fontWeight: 800, margin: 0 }}>{backupConfirmModal.title}</h3>
+                  <span style={{ fontSize: 11, fontWeight: 600, color: "#3b82f6" }}>{backupConfirmModal.fileType}</span>
+                </div>
+              </div>
+
+              <p style={{ fontSize: 13, color: isLight ? "#475569" : "#cbd5e1", lineHeight: 1.55, marginBottom: 20 }}>
+                {backupConfirmModal.description}
+              </p>
+
+              <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+                <button type="button" onClick={() => setBackupConfirmModal(null)} className="adm-btn">
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const runDownload = backupConfirmModal.onConfirm;
+                    setBackupConfirmModal(null);
+                    if (typeof runDownload === "function") runDownload();
+                  }}
+                  className="adm-btn adm-btn-primary"
+                >
+                  ✓ Confirm &amp; Download
                 </button>
               </div>
             </div>
