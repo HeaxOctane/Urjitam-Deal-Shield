@@ -1360,23 +1360,31 @@ export default function DealRoomApp() {
                         ✓ Promo Code <strong>{appliedPromo.code}</strong> Applied — {appliedPromo.label}
                       </div>
                     )}
-                    {promoError && (
-<div style={{ marginTop: 8, fontSize: 12, fontWeight: 600, color: "#ef4444" }}>
-{promoError}
+                                        {promoError && (
+                      <div style={{ marginTop: 8, fontSize: 12, fontWeight: 600, color: "#ef4444" }}>
+                        {promoError}
+                      </div>
+                    )}
+                  </div>
 
-)}
-<button disabled={creatingRoom} type="submit" className="ds-btn ds-btn-primary" style={{ justifyContent: "center", padding: 12, fontSize: 14, marginTop: 4 }}>
-{creatingRoom
-? "Creating Deal Room..."
-: appliedPromo
-? appliedPromo.amount === 0
-? "🛡️ Launch Deal Room (FREE with DOWNTOWN)"
-: "💳 Confirm ₹1 Payment & Launch Deal Room (CHAVANNI)"
-: "🛡️ Apply Promo Code to Launch Deal Room"}
-)}
-</>
-);
-}
+                  <button disabled={creatingRoom} type="submit" className="ds-btn ds-btn-primary" style={{ justifyContent: "center", padding: 12, fontSize: 14, marginTop: 4 }}>
+                    {creatingRoom
+                      ? "Creating Deal Room..."
+                      : appliedPromo
+                      ? appliedPromo.amount === 0
+                        ? "🛡️ Launch Deal Room (FREE with DOWNTOWN)"
+                        : "💳 Confirm ₹1 Payment & Launch Deal Room (CHAVANNI)"
+                      : "🛡️ Apply Promo Code to Launch Deal Room"}
+                  </button>
+                </form>
+              </div>
+            )}
+          </div>
+        </div>
+      </>
+    );
+  }
+
 return (
     <>
       <style>{PAGE_STYLES}</style>
