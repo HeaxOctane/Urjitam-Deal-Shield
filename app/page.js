@@ -1818,13 +1818,18 @@ return (
                       }}
                       placeholder="Type a timestamped message..."
                       className="ds-input"
-                    />
-<button disabled={sendingMsg} type="submit" className="ds-btn ds-btn-primary" style={{ padding: "0 20px", fontSize: 13 }}>
-{sendingMsg ? "Sending..." : "Send"}
-)}
-</>
-)}
-{showTermsModal && (
+                              />
+                    <button disabled={sendingMsg} type="submit" className="ds-btn ds-btn-primary" style={{ padding: "0 20px", fontSize: 13 }}>
+                      {sendingMsg ? "Sending..." : "Send"}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </>
+        )}
+        {showTermsModal && (
+
           <div
             onClick={() => setShowTermsModal(false)}
             style={{ position: "fixed", inset: 0, background: "rgba(7, 16, 36, 0.85)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}
