@@ -819,25 +819,3 @@ export default function AdminCommandCenter() {
     </>
   );
 }
-            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-              {TERMS_CLAUSES.map((c) => (
-                <div key={c.title} style={{ paddingBottom: 14, borderBottom: "1px solid " + (isLight ? "#e2e8f0" : "#1e2d4f") }}>
-                  <h3 style={{ fontSize: 15, fontWeight: 800, color: isLight ? "#1e3a8a" : "#93c5fd", marginBottom: 5 }}>
-                    {c.title}
-                  </h3>
-                  <p style={{ fontSize: 13.5, color: isLight ? "#334155" : "#cbd5e1" }}>
-                    {c.body}
-                  </p>
-                </div>
-              ))}
-            </div>
-
-            <div style={{ marginTop: 22, paddingTop: 14, fontSize: 12, color: isLight ? "#64748b" : "#94a3b8", textAlign: "center" }}>
-              © {new Date().getFullYear()} Urjitam Group • Urjitam Deal Shield (UDS). All Rights Reserved.
-            </div>
-          </div>
-        </div>
-      </div>
-    </>
-  );
-}
