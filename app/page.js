@@ -11,10 +11,8 @@ const supabase = createClient(
 );
 
 const ADMIN_EMAILS = [
-  "ceo@urjitam.com",
   "info@urjitam.com",
-  "support@urjitam.com",
-  "admin@urjitam.com"
+  "tohexaoctane@gmail.com.com"
 ];
 
 const ADMIN_NAMES = {
