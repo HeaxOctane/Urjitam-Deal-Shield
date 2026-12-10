@@ -10,19 +10,12 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "placeholder-anon-key"
 );
 
-const ADMIN_EMAILS = [
+const PRIMARY_ADMIN_EMAILS = [
   "ceo@urjitam.com",
   "info@urjitam.com",
   "support@urjitam.com",
   "admin@urjitam.com"
 ];
-
-const ADMIN_NAMES = {
-  "ceo@urjitam.com": "CEO — Urjitam Group",
-  "info@urjitam.com": "Urjitam Info Desk",
-  "support@urjitam.com": "Urjitam Support Team",
-  "admin@urjitam.com": "Urjitam Admin"
-};
 
 function formatDateTime(iso) {
   if (!iso) return "";
@@ -50,13 +43,10 @@ function parseTicketMessage(body) {
 
   for (const line of lines) {
     if (line.startsWith("[SUPPORT TICKET]")) continue;
-    if (line.startsWith("Company:")) {
-      company = line.replace("Company:", "").trim();
-    } else if (line.startsWith("Raised By:")) {
-      raisedBy = line.replace("Raised By:", "").trim();
-    } else if (line.startsWith("Role:")) {
-      role = line.replace("Role:", "").trim();
-    } else if (line.startsWith("Details:")) {
+    if (line.startsWith("Company:")) company = line.replace("Company:", "").trim();
+    else if (line.startsWith("Raised By:")) raisedBy = line.replace("Raised By:", "").trim();
+    else if (line.startsWith("Role:")) role = line.replace("Role:", "").trim();
+    else if (line.startsWith("Details:")) {
       inDetails = true;
       queryLines.push(line.replace("Details:", "").trim());
     } else if (inDetails) {
@@ -72,71 +62,138 @@ function parseTicketMessage(body) {
   };
 }
 export default function AdminCommandCenter() {
+  const [themeMode, setThemeMode] = useState("light");
+  const isLight = themeMode === "light";
+
   const [adminEmail, setAdminEmail] = useState("");
+  const [adminName, setAdminName] = useState("Urjitam Admin");
   const [emailInput, setEmailInput] = useState("");
   const [authError, setAuthError] = useState("");
   const [authLoading, setAuthLoading] = useState(true);
+  const [verifying, setVerifying] = useState(false);
 
   const [deals, setDeals] = useState([]);
   const [tickets, setTickets] = useState([]);
-  const [loadingData, setLoadingData] = useState(false);
+  const [adminsList, setAdminsList] = useState([]);
+  const [newAdminName, setNewAdminName] = useState("");
+  const [newAdminEmail, setNewAdminEmail] = useState("");
+  const [savingAdmin, setSavingAdmin] = useState(false);
 
+  const [loadingData, setLoadingData] = useState(false);
   const [activeTab, setActiveTab] = useState("deals");
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [updatingDealId, setUpdatingDealId] = useState("");
 
-  useEffect(() => {
-    const saved = localStorage.getItem("uds_verified_email");
-    if (saved && ADMIN_EMAILS.includes(saved.trim().toLowerCase())) {
-      const clean = saved.trim().toLowerCase();
-      setAdminEmail(clean);
-      loadAllCommandData();
+  const toggleThemeMode = (nextMode) => {
+    setThemeMode(nextMode);
+    localStorage.setItem("uds_theme_mode", nextMode);
+  };
+
+  const checkAdminAccess = async (emailToVerify) => {
+    const clean = String(emailToVerify || "").trim().toLowerCase();
+    if (!clean) return null;
+    if (PRIMARY_ADMIN_EMAILS.includes(clean) || clean.endsWith("@urjitam.com")) {
+      return { email: clean, name: "Urjitam Admin" };
     }
-    setAuthLoading(false);
+    const { data } = await supabase
+      .from("admins")
+      .select("email, name")
+      .eq("email", clean)
+      .maybeSingle();
+    return data || null;
+  };
+
+  useEffect(() => {
+    const savedTheme = localStorage.getItem("uds_theme_mode");
+    if (savedTheme === "dark" || savedTheme === "light") {
+      setThemeMode(savedTheme);
+    }
+
+    const init = async () => {
+      const saved = localStorage.getItem("uds_verified_email");
+      if (saved) {
+        const valid = await checkAdminAccess(saved);
+        if (valid) {
+          setAdminEmail(valid.email);
+          setAdminName(valid.name || "Urjitam Admin");
+          loadAllCommandData();
+        }
+      }
+      setAuthLoading(false);
+    };
+    init();
   }, []);
 
   const loadAllCommandData = async () => {
     setLoadingData(true);
-    const { data: dealsData } = await supabase
-      .from("deals")
-      .select("*")
-      .order("created_at", { ascending: false });
+    const [{ data: dealsData }, { data: ticketMsgs }, { data: dbAdmins }] = await Promise.all([
+      supabase.from("deals").select("*").order("created_at", { ascending: false }),
+      supabase.from("messages").select("*").ilike("content", "%[SUPPORT TICKET]%").order("created_at", { ascending: false }),
+      supabase.from("admins").select("*").order("created_at", { ascending: true })
+    ]);
 
     const allDeals = dealsData || [];
     setDeals(allDeals);
+    setAdminsList(dbAdmins || []);
 
     const dealMap = {};
-    allDeals.forEach((d) => {
-      dealMap[d.id] = d.title || d.id;
-    });
+    allDeals.forEach((d) => { dealMap[d.id] = d.title || d.id; });
 
-    const { data: ticketMsgs } = await supabase
-      .from("messages")
-      .select("*")
-      .ilike("content", "%[SUPPORT TICKET]%")
-      .order("created_at", { ascending: false });
-
-    const enrichedTickets = (ticketMsgs || []).map((m) => ({
-      ...m,
-      dealTitle: dealMap[m.deal_id] || m.deal_id,
-      parsed: parseTicketMessage(m.content)
-    }));
-
-    setTickets(enrichedTickets);
+    setTickets(
+      (ticketMsgs || []).map((m) => ({
+        ...m,
+        dealTitle: dealMap[m.deal_id] || m.deal_id,
+        parsed: parseTicketMessage(m.content)
+      }))
+    );
     setLoadingData(false);
   };
 
-  const handleAdminUnlock = (e) => {
+  const handleAdminUnlock = async (e) => {
     e.preventDefault();
-    const clean = emailInput.trim().toLowerCase();
-    if (!ADMIN_EMAILS.includes(clean)) {
+    setVerifying(true);
+    setAuthError("");
+    const valid = await checkAdminAccess(emailInput);
+    if (!valid) {
       setAuthError("Access Denied: Only authorized Urjitam Group Admin emails may unlock the Command Center.");
+      setVerifying(false);
       return;
     }
-    setAuthError("");
-    localStorage.setItem("uds_verified_email", clean);
-    setAdminEmail(clean);
+    localStorage.setItem("uds_verified_email", valid.email);
+    setAdminEmail(valid.email);
+    setAdminName(valid.name || "Urjitam Admin");
+    setVerifying(false);
+    loadAllCommandData();
+  };
+
+  const handleAddAdmin = async (e) => {
+    e.preventDefault();
+    const clean = newAdminEmail.trim().toLowerCase();
+    if (!clean) return;
+    setSavingAdmin(true);
+    const { error } = await supabase.from("admins").insert({
+      email: clean,
+      name: newAdminName.trim() || "Urjitam Admin",
+      added_by: adminEmail
+    });
+    if (error) {
+      alert(error.message || "Could not add admin.");
+    } else {
+      setNewAdminName("");
+      setNewAdminEmail("");
+      loadAllCommandData();
+    }
+    setSavingAdmin(false);
+  };
+
+  const handleRemoveAdmin = async (targetEmail) => {
+    if (PRIMARY_ADMIN_EMAILS.includes(targetEmail.toLowerCase())) {
+      alert("Primary owner emails cannot be removed from the UI.");
+      return;
+    }
+    if (!window.confirm(`Remove admin access for ${targetEmail}?`)) return;
+    await supabase.from("admins").delete().eq("email", targetEmail);
     loadAllCommandData();
   };
 
@@ -150,26 +207,18 @@ export default function AdminCommandCenter() {
     if (updatingDealId) return;
     const nextStatus = deal.status === "active" ? "locked" : "active";
     setUpdatingDealId(deal.id);
-
-    const { error } = await supabase
-      .from("deals")
-      .update({ status: nextStatus })
-      .eq("id", deal.id);
-
+    const { error } = await supabase.from("deals").update({ status: nextStatus }).eq("id", deal.id);
     if (!error) {
       await supabase.from("messages").insert({
         deal_id: deal.id,
         sender_role: "System",
         sender_name: "Urjitam Deal Shield",
         sender_email: adminEmail,
-        content:
-          nextStatus === "locked"
-            ? "🔒 This Deal Room has been locked into Read-Only mode by Urjitam Deal Shield Admin."
-            : "🔓 This Deal Room has been unlocked and restored to Active mode by Urjitam Deal Shield Admin."
+        content: nextStatus === "locked"
+          ? "🔒 This Deal Room has been locked into Read-Only mode by Urjitam Deal Shield Admin."
+          : "🔓 This Deal Room has been unlocked and restored to Active mode by Urjitam Deal Shield Admin."
       });
-      setDeals((prev) =>
-        prev.map((d) => (d.id === deal.id ? { ...d, status: nextStatus } : d))
-      );
+      setDeals((prev) => prev.map((d) => (d.id === deal.id ? { ...d, status: nextStatus } : d)));
     }
     setUpdatingDealId("");
   };
@@ -177,36 +226,20 @@ export default function AdminCommandCenter() {
   const handleAdminForceTerms = async (deal, targetRole) => {
     if (updatingDealId) return;
     setUpdatingDealId(deal.id);
-
     const acceptedAt = new Date().toISOString();
-    const acceptorName = `${ADMIN_NAMES[adminEmail] || "Urjitam Admin"} (Admin)`;
-    const updateFields =
-      targetRole === "Party A"
-        ? { party_a_tc_accepted: true }
-        : { party_b_tc_accepted: true };
+    const updateFields = targetRole === "Party A" ? { party_a_tc_accepted: true } : { party_b_tc_accepted: true };
+    const willUnlockBoth = (targetRole === "Party A" && deal.party_b_tc_accepted) || (targetRole === "Party B" && deal.party_a_tc_accepted);
 
-    const willUnlockBoth =
-      (targetRole === "Party A" && deal.party_b_tc_accepted) ||
-      (targetRole === "Party B" && deal.party_a_tc_accepted);
-
-    const { error } = await supabase
-      .from("deals")
-      .update(updateFields)
-      .eq("id", deal.id);
-
+    const { error } = await supabase.from("deals").update(updateFields).eq("id", deal.id);
     if (!error) {
-      const partyDisplay =
-        targetRole === "Party A"
-          ? deal.customer_name || "Party A"
-          : deal.party_b_name || "Party B";
-
+      const partyDisplay = targetRole === "Party A" ? (deal.customer_name || "Party A") : (deal.party_b_name || "Party B");
       await supabase.from("messages").insert([
         {
           deal_id: deal.id,
           sender_role: "System",
           sender_name: "Urjitam Deal Shield",
           sender_email: adminEmail,
-          content: `[TC_ACCEPT]${JSON.stringify({ role: targetRole, name: acceptorName, acceptedAt })}`
+          content: `[TC_ACCEPT]${JSON.stringify({ role: targetRole, name: `${adminName} (Admin)`, acceptedAt })}`
         },
         {
           deal_id: deal.id,
@@ -218,10 +251,7 @@ export default function AdminCommandCenter() {
             : `[TC_NOTIFY]✓ Terms & Conditions accepted for ${targetRole} (${partyDisplay}) on ${formatDateTime(acceptedAt)}. Awaiting acceptance from ${targetRole === "Party A" ? "Party B" : "Party A"}.`
         }
       ]);
-
-      setDeals((prev) =>
-        prev.map((d) => (d.id === deal.id ? { ...d, ...updateFields } : d))
-      );
+      setDeals((prev) => prev.map((d) => (d.id === deal.id ? { ...d, ...updateFields } : d)));
     }
     setUpdatingDealId("");
   };
@@ -244,15 +274,15 @@ export default function AdminCommandCenter() {
   const ADMIN_STYLES = `
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background: #f4f6fb;
-      color: #0f172a;
+      background: ${isLight ? "#f4f6fb" : "#071024"};
+      color: ${isLight ? "#0f172a" : "#e2e8f0"};
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     .adm-input {
       width: 100%;
-      background: #f8faff;
-      border: 1.5px solid #cbd8f5;
-      color: #0f172a;
+      background: ${isLight ? "#f8faff" : "#0b1530"};
+      border: 1.5px solid ${isLight ? "#cbd8f5" : "#243b73"};
+      color: ${isLight ? "#0f172a" : "#f8fafc"};
       padding: 11px 14px;
       border-radius: 10px;
       font-size: 14px;
@@ -260,9 +290,9 @@ export default function AdminCommandCenter() {
     }
     .adm-input:focus { border-color: #2b83ea; }
     .adm-btn {
-      background: #eef4ff;
-      border: 1px solid #cbd8f5;
-      color: #0b193d;
+      background: ${isLight ? "#eef4ff" : "#13234d"};
+      border: 1px solid ${isLight ? "#cbd8f5" : "#243b73"};
+      color: ${isLight ? "#0b193d" : "#e2e8f0"};
       padding: 8px 13px;
       border-radius: 9px;
       font-size: 12.5px;
@@ -286,23 +316,23 @@ export default function AdminCommandCenter() {
       color: #ffffff;
     }
     .adm-btn-danger {
-      background: #fef2f2;
-      border-color: #fecaca;
-      color: #dc2626;
+      background: ${isLight ? "#fef2f2" : "rgba(239, 68, 68, 0.16)"};
+      border-color: ${isLight ? "#fecaca" : "#ef4444"};
+      color: ${isLight ? "#dc2626" : "#fca5a5"};
     }
     .adm-btn-danger:hover { background: #dc2626; border-color: #dc2626; color: #ffffff; }
     .adm-card {
-      background: #ffffff;
-      border: 1px solid #cbd8f5;
+      background: ${isLight ? "#ffffff" : "#0f1c3d"};
+      border: 1px solid ${isLight ? "#cbd8f5" : "#22376e"};
       border-radius: 16px;
       padding: 20px;
-      box-shadow: 0 8px 24px rgba(11, 25, 61, 0.06);
+      box-shadow: 0 8px 24px rgba(2, 12, 36, 0.12);
     }
   `;
 
   if (authLoading) {
     return (
-      <div style={{ minHeight: "100vh", background: "#f4f6fb", color: "#0b193d", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10 }}>
+      <div style={{ minHeight: "100vh", background: isLight ? "#f4f6fb" : "#071024", color: isLight ? "#0b193d" : "#93c5fd", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10 }}>
         <div style={{ fontSize: 44, lineHeight: 1 }}>🛡️</div>
         <div style={{ fontSize: 14, fontWeight: 700 }}>Loading Urjitam Deal Shield...</div>
       </div>
@@ -321,11 +351,11 @@ export default function AdminCommandCenter() {
             style={{
               width: "100%",
               maxWidth: 460,
-              background: "#ffffff",
+              background: isLight ? "#ffffff" : "#0f1c3d",
               borderRadius: 16,
               overflow: "hidden",
-              border: "1px solid #cbd8f5",
-              boxShadow: "0 18px 45px rgba(2, 12, 36, 0.18)"
+              border: `1px solid ${isLight ? "#cbd8f5" : "#22376e"}`,
+              boxShadow: "0 18px 45px rgba(2, 12, 36, 0.25)"
             }}
           >
             <div
@@ -335,7 +365,7 @@ export default function AdminCommandCenter() {
                 padding: "24px 26px"
               }}
             >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, gap: 8 }}>
                 <span
                   style={{
                     display: "inline-flex",
@@ -352,18 +382,36 @@ export default function AdminCommandCenter() {
                 >
                   🛡️ URJITAM DEAL SHIELD
                 </span>
-                <span
-                  style={{
-                    background: "#f59e0b",
-                    color: "#0b193d",
-                    fontSize: 10.5,
-                    fontWeight: 900,
-                    padding: "4px 10px",
-                    borderRadius: 999
-                  }}
-                >
-                  ADMIN CONSOLE
-                </span>
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <button
+                    type="button"
+                    onClick={() => toggleThemeMode(isLight ? "dark" : "light")}
+                    style={{
+                      background: "rgba(255,255,255,0.16)",
+                      border: "1px solid rgba(255,255,255,0.3)",
+                      color: "#ffffff",
+                      padding: "4px 10px",
+                      borderRadius: 999,
+                      fontSize: 11,
+                      fontWeight: 700,
+                      cursor: "pointer"
+                    }}
+                  >
+                    {isLight ? "🌙 Dark" : "☀️ Light"}
+                  </button>
+                  <span
+                    style={{
+                      background: "#f59e0b",
+                      color: "#0b193d",
+                      fontSize: 10.5,
+                      fontWeight: 900,
+                      padding: "4px 10px",
+                      borderRadius: 999
+                    }}
+                  >
+                    ADMIN CONSOLE
+                  </span>
+                </div>
               </div>
               <h1 style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>
                 Admin Command Center
@@ -375,7 +423,7 @@ export default function AdminCommandCenter() {
 
             <div style={{ padding: "22px 26px" }}>
               {authError && (
-                <div style={{ background: "#fef2f2", border: "1px solid #ef4444", color: "#b91c1c", padding: "10px 12px", borderRadius: 10, fontSize: 12.5, marginBottom: 14 }}>
+                <div style={{ background: "rgba(239, 68, 68, 0.14)", border: "1px solid #ef4444", color: isLight ? "#b91c1c" : "#fca5a5", padding: "10px 12px", borderRadius: 10, fontSize: 12.5, marginBottom: 14 }}>
                   {authError}
                 </div>
               )}
@@ -388,8 +436,8 @@ export default function AdminCommandCenter() {
                   placeholder="admin@urjitam.com"
                   className="adm-input"
                 />
-                <button type="submit" className="adm-btn adm-btn-primary" style={{ justifyContent: "center", padding: 12, fontSize: 14 }}>
-                  Unlock Admin Console →
+                <button disabled={verifying} type="submit" className="adm-btn adm-btn-primary" style={{ justifyContent: "center", padding: 12, fontSize: 14 }}>
+                  {verifying ? "Verifying Access..." : "Unlock Admin Console →"}
                 </button>
               </form>
             </div>
@@ -440,13 +488,21 @@ export default function AdminCommandCenter() {
                 Deal Rooms &amp; Support Governance
               </h1>
               <div style={{ fontSize: 12.5, color: "#dbeafe", marginTop: 3 }}>
-                Signed in as <strong>{ADMIN_NAMES[adminEmail] || adminEmail}</strong> ({adminEmail})
+                Signed in as <strong>{adminName}</strong> ({adminEmail})
               </div>
             </div>
 
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={() => toggleThemeMode(isLight ? "dark" : "light")}
+                className="adm-btn"
+                style={{ background: "rgba(255,255,255,0.16)", borderColor: "rgba(255,255,255,0.3)", color: "#ffffff" }}
+              >
+                {isLight ? "🌙 Dark Mode" : "☀️ Light Mode"}
+              </button>
               <button type="button" onClick={loadAllCommandData} className="adm-btn" style={{ background: "rgba(255,255,255,0.16)", borderColor: "rgba(255,255,255,0.3)", color: "#ffffff" }}>
-                🔄 Refresh Data
+                🔄 Refresh
               </button>
               <a href="/" className="adm-btn" style={{ background: "rgba(255,255,255,0.16)", borderColor: "rgba(255,255,255,0.3)", color: "#ffffff" }}>
                 ← Deal Workspace
@@ -461,25 +517,25 @@ export default function AdminCommandCenter() {
         <div style={{ maxWidth: 1120, margin: "24px auto", padding: "0 16px" }}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 14, marginBottom: 20 }}>
             <div className="adm-card">
-              <div style={{ fontSize: 12, color: "#64748b", fontWeight: 700 }}>TOTAL DEAL ROOMS</div>
-              <div style={{ fontSize: 28, fontWeight: 800, color: "#0b193d", marginTop: 4 }}>{deals.length}</div>
+              <div style={{ fontSize: 12, color: isLight ? "#64748b" : "#94a3b8", fontWeight: 700 }}>TOTAL DEAL ROOMS</div>
+              <div style={{ fontSize: 28, fontWeight: 800, color: isLight ? "#0b193d" : "#f8fafc", marginTop: 4 }}>{deals.length}</div>
             </div>
             <div className="adm-card">
-              <div style={{ fontSize: 12, color: "#64748b", fontWeight: 700 }}>ACTIVE ROOMS</div>
+              <div style={{ fontSize: 12, color: isLight ? "#64748b" : "#94a3b8", fontWeight: 700 }}>ACTIVE ROOMS</div>
               <div style={{ fontSize: 28, fontWeight: 800, color: "#10b981", marginTop: 4 }}>{activeCount}</div>
             </div>
             <div className="adm-card">
-              <div style={{ fontSize: 12, color: "#64748b", fontWeight: 700 }}>LOCKED / READ-ONLY</div>
+              <div style={{ fontSize: 12, color: isLight ? "#64748b" : "#94a3b8", fontWeight: 700 }}>LOCKED / READ-ONLY</div>
               <div style={{ fontSize: 28, fontWeight: 800, color: "#ef4444", marginTop: 4 }}>{lockedCount}</div>
             </div>
             <div className="adm-card">
-              <div style={{ fontSize: 12, color: "#64748b", fontWeight: 700 }}>SUPPORT TICKETS</div>
+              <div style={{ fontSize: 12, color: isLight ? "#64748b" : "#94a3b8", fontWeight: 700 }}>SUPPORT TICKETS</div>
               <div style={{ fontSize: 28, fontWeight: 800, color: "#f59e0b", marginTop: 4 }}>{tickets.length}</div>
             </div>
           </div>
 
           <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 16 }}>
-            <div style={{ display: "flex", gap: 8 }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <button
                 type="button"
                 onClick={() => setActiveTab("deals")}
@@ -493,6 +549,13 @@ export default function AdminCommandCenter() {
                 className={`adm-btn ${activeTab === "tickets" ? "adm-btn-primary" : ""}`}
               >
                 🎫 Support Tickets ({tickets.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("admins")}
+                className={`adm-btn ${activeTab === "admins" ? "adm-btn-primary" : ""}`}
+              >
+                👑 Manage Admins ({adminsList.length})
               </button>
             </div>
 
@@ -521,12 +584,12 @@ export default function AdminCommandCenter() {
           </div>
           {loadingData ? (
             <div className="adm-card" style={{ textAlign: "center", padding: 36 }}>
-              Loading Deal Rooms and Support Records...
+              Loading Deal Rooms, Tickets, and Admin Records...
             </div>
           ) : activeTab === "deals" ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
               {filteredDeals.length === 0 ? (
-                <div className="adm-card" style={{ textAlign: "center", padding: 32, color: "#64748b" }}>
+                <div className="adm-card" style={{ textAlign: "center", padding: 32, color: isLight ? "#64748b" : "#94a3b8" }}>
                   No Deal Rooms match your current filter.
                 </div>
               ) : (
@@ -538,7 +601,7 @@ export default function AdminCommandCenter() {
                       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 12 }}>
                         <div>
                           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                            <h3 style={{ fontSize: 18, fontWeight: 800, color: "#0b193d" }}>
+                            <h3 style={{ fontSize: 18, fontWeight: 800, color: isLight ? "#0b193d" : "#f8fafc" }}>
                               {d.title || "Untitled Project"}
                             </h3>
                             <span
@@ -554,12 +617,12 @@ export default function AdminCommandCenter() {
                               {String(d.status || "active").toUpperCase()}
                             </span>
                             {d.promo_code && (
-                              <span style={{ fontSize: 10.5, fontWeight: 700, padding: "2px 9px", borderRadius: 999, background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe" }}>
+                              <span style={{ fontSize: 10.5, fontWeight: 700, padding: "2px 9px", borderRadius: 999, background: isLight ? "#eff6ff" : "#13234d", color: isLight ? "#1d4ed8" : "#93c5fd", border: `1px solid ${isLight ? "#bfdbfe" : "#243b73"}` }}>
                                 Promo: {d.promo_code}
                               </span>
                             )}
                           </div>
-                          <div style={{ fontSize: 12, color: "#64748b", marginTop: 4 }}>
+                          <div style={{ fontSize: 12, color: isLight ? "#64748b" : "#94a3b8", marginTop: 4 }}>
                             <strong>Room ID:</strong> {d.id} • <strong>Created:</strong> {formatDateTime(d.created_at)}
                           </div>
                         </div>
@@ -583,14 +646,14 @@ export default function AdminCommandCenter() {
                         </div>
                       </div>
 
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 10, padding: 12, borderRadius: 12, background: "#f8faff", border: "1px solid #e2e8f0", marginBottom: 10 }}>
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 10, padding: 12, borderRadius: 12, background: isLight ? "#f8faff" : "#0b1530", border: `1px solid ${isLight ? "#e2e8f0" : "#1e3266"}`, marginBottom: 10 }}>
                         <div>
-                          <div style={{ fontSize: 11, fontWeight: 800, color: "#1d4ed8" }}>PARTY A (MAIN)</div>
+                          <div style={{ fontSize: 11, fontWeight: 800, color: "#2b83ea" }}>PARTY A (MAIN)</div>
                           <div style={{ fontSize: 13.5, fontWeight: 700 }}>{d.customer_name || "Party A"}</div>
-                          <div style={{ fontSize: 12, color: "#475569" }}>{d.customer_email || "No email"}</div>
+                          <div style={{ fontSize: 12, color: isLight ? "#475569" : "#94a3b8" }}>{d.customer_email || "No email"}</div>
                           <div style={{ marginTop: 6 }}>
                             {d.party_a_tc_accepted ? (
-                              <span style={{ fontSize: 11.5, fontWeight: 700, color: "#15803d" }}>✅ T&amp;C Accepted</span>
+                              <span style={{ fontSize: 11.5, fontWeight: 700, color: "#10b981" }}>✅ T&amp;C Accepted</span>
                             ) : (
                               <button
                                 disabled={updatingDealId === d.id}
@@ -606,12 +669,12 @@ export default function AdminCommandCenter() {
                         </div>
 
                         <div>
-                          <div style={{ fontSize: 11, fontWeight: 800, color: "#1d4ed8" }}>PARTY B (MAIN)</div>
+                          <div style={{ fontSize: 11, fontWeight: 800, color: "#2b83ea" }}>PARTY B (MAIN)</div>
                           <div style={{ fontSize: 13.5, fontWeight: 700 }}>{d.party_b_name || "Party B"}</div>
-                          <div style={{ fontSize: 12, color: "#475569" }}>{d.party_b_email || "No email"}</div>
+                          <div style={{ fontSize: 12, color: isLight ? "#475569" : "#94a3b8" }}>{d.party_b_email || "No email"}</div>
                           <div style={{ marginTop: 6 }}>
                             {d.party_b_tc_accepted ? (
-                              <span style={{ fontSize: 11.5, fontWeight: 700, color: "#15803d" }}>✅ T&amp;C Accepted</span>
+                              <span style={{ fontSize: 11.5, fontWeight: 700, color: "#10b981" }}>✅ T&amp;C Accepted</span>
                             ) : (
                               <button
                                 disabled={updatingDealId === d.id}
@@ -628,7 +691,7 @@ export default function AdminCommandCenter() {
                       </div>
 
                       {extraMembers.length > 0 && (
-                        <div style={{ fontSize: 12, color: "#475569" }}>
+                        <div style={{ fontSize: 12, color: isLight ? "#475569" : "#94a3b8" }}>
                           <strong>Authorized Members ({extraMembers.length}):</strong>{" "}
                           {extraMembers.map((m) => `${m.name} (${m.email})`).join(", ")}
                         </div>
@@ -638,10 +701,10 @@ export default function AdminCommandCenter() {
                 })
               )}
             </div>
-          ) : (
+          ) : activeTab === "tickets" ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               {tickets.length === 0 ? (
-                <div className="adm-card" style={{ textAlign: "center", padding: 32, color: "#64748b" }}>
+                <div className="adm-card" style={{ textAlign: "center", padding: 32, color: isLight ? "#64748b" : "#94a3b8" }}>
                   No Support Tickets have been raised across any Deal Room yet.
                 </div>
               ) : (
@@ -652,7 +715,7 @@ export default function AdminCommandCenter() {
                         <span style={{ fontSize: 11, fontWeight: 800, color: "#b45309", background: "#fef3c7", padding: "2px 8px", borderRadius: 999 }}>
                           🎫 SUPPORT TICKET
                         </span>
-                        <h3 style={{ fontSize: 16.5, fontWeight: 800, color: "#0b193d", marginTop: 6 }}>
+                        <h3 style={{ fontSize: 16.5, fontWeight: 800, color: isLight ? "#0b193d" : "#f8fafc", marginTop: 6 }}>
                           Deal Room: {t.dealTitle}
                         </h3>
                       </div>
@@ -660,15 +723,92 @@ export default function AdminCommandCenter() {
                         Open Deal Room →
                       </a>
                     </div>
-                    <div style={{ fontSize: 12.5, color: "#475569", marginBottom: 8 }}>
+                    <div style={{ fontSize: 12.5, color: isLight ? "#475569" : "#94a3b8", marginBottom: 8 }}>
                       <strong>Company:</strong> {t.parsed.company} • <strong>Raised By:</strong> {t.parsed.raisedBy} ({t.parsed.role}) • <strong>Sender Email:</strong> {t.sender_email} • <strong>Time:</strong> {formatDateTime(t.created_at)}
                     </div>
-                    <div style={{ background: "#fffbeb", border: "1px solid #fde68a", padding: 12, borderRadius: 10, fontSize: 13.5, whiteSpace: "pre-wrap", lineHeight: 1.55 }}>
+                    <div style={{ background: isLight ? "#fffbeb" : "#262016", border: "1px solid #f59e0b", color: isLight ? "#78350f" : "#fde68a", padding: 12, borderRadius: 10, fontSize: 13.5, whiteSpace: "pre-wrap", lineHeight: 1.55 }}>
                       {t.parsed.query}
                     </div>
                   </div>
                 ))
               )}
+            </div>
+          ) : (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16 }}>
+              <div className="adm-card">
+                <h3 style={{ fontSize: 17, fontWeight: 800, color: isLight ? "#0b193d" : "#f8fafc", marginBottom: 6 }}>
+                  ➕ Grant Full Admin Authority
+                </h3>
+                <p style={{ fontSize: 12.5, color: isLight ? "#64748b" : "#94a3b8", marginBottom: 14, lineHeight: 1.5 }}>
+                  Any email added here immediately receives full Admin Command Center access and Admin Mode observer privileges inside every Deal Room.
+                </p>
+                <form onSubmit={handleAddAdmin} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                  <input
+                    type="text"
+                    required
+                    value={newAdminName}
+                    onChange={(e) => setNewAdminName(e.target.value)}
+                    placeholder="Admin Full Name / Role Title"
+                    className="adm-input"
+                  />
+                  <input
+                    type="email"
+                    required
+                    value={newAdminEmail}
+                    onChange={(e) => setNewAdminEmail(e.target.value)}
+                    placeholder="new-admin@domain.com"
+                    className="adm-input"
+                  />
+                  <button disabled={savingAdmin} type="submit" className="adm-btn adm-btn-primary" style={{ justifyContent: "center", padding: 11 }}>
+                    {savingAdmin ? "Adding Admin..." : "Authorize New Admin →"}
+                  </button>
+                </form>
+              </div>
+
+              <div className="adm-card">
+                <h3 style={{ fontSize: 17, fontWeight: 800, color: isLight ? "#0b193d" : "#f8fafc", marginBottom: 12 }}>
+                  👑 Active Urjitam Admins ({adminsList.length})
+                </h3>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {adminsList.map((adm) => {
+                    const isPrimary = PRIMARY_ADMIN_EMAILS.includes(String(adm.email || "").toLowerCase());
+                    return (
+                      <div
+                        key={adm.id || adm.email}
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: 10,
+                          padding: "10px 12px",
+                          borderRadius: 10,
+                          background: isLight ? "#f8faff" : "#0b1530",
+                          border: `1px solid ${isLight ? "#cbd8f5" : "#1e3266"}`
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontWeight: 700, fontSize: 13.5 }}>{adm.name || "Urjitam Admin"}</div>
+                          <div style={{ fontSize: 12, color: isLight ? "#64748b" : "#94a3b8" }}>{adm.email}</div>
+                        </div>
+                        {isPrimary ? (
+                          <span style={{ fontSize: 10.5, fontWeight: 800, padding: "3px 8px", borderRadius: 999, background: "#dbeafe", color: "#1d4ed8" }}>
+                            PRIMARY OWNER
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveAdmin(adm.email)}
+                            className="adm-btn adm-btn-danger"
+                            style={{ padding: "5px 10px", fontSize: 11.5 }}
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           )}
         </div>
