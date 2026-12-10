@@ -1,6 +1,7 @@
+// === SECTION: RAZORPAY & GOOGLE APPS SCRIPT FAST-PASS API ===
 import { NextResponse } from "next/server";
 
-const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzCx59IoROBg2kkfZO37D-Cb6BGy2SuLq_CDbQsMhR4eajH45lNoVMHgsDveQFYISPWAA/exec";
+const SCRIPT_URL = "https://google.com";
 
 export async function POST(req) {
   try {
@@ -9,7 +10,8 @@ export async function POST(req) {
       method: "POST",
       headers: { "Content-Type": "text/plain" },
       body: JSON.stringify(body),
-      redirect: "follow"
+      redirect: "follow",
+      cache: "no-store"
     });
     const text = await res.text();
     return NextResponse.json(JSON.parse(text));
