@@ -1628,49 +1628,55 @@ Details: ${ticketDetails.trim()}`;
                 )}
 
                 {selectedFile && (
-<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: isLight ? "#ecfdf5" : "#0b2e24", padding: "6px 12px", borderRadius: 8, marginBottom: 8, fontSize: 12 }}>
-📎 Ready to upload: {selectedFile.name}
-<div style={{ display: "flex", gap: 6 }}>
-<button disabled={uploadingFile} type="button" onClick={handleFileUploadAndSend} className="ds-btn ds-btn-green" style={{ padding: "4px 10px", fontSize: 11.5 }}>
-{uploadingFile ? "Uploading..." : "Send File"}
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: isLight ? "#ecfdf5" : "#0b2e24", padding: "6px 12px", borderRadius: 8, marginBottom: 8, fontSize: 12 }}>
+                    <span>
+                      📎 Ready to upload: <strong>{selectedFile.name}</strong>
+                    </span>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <button disabled={uploadingFile} type="button" onClick={handleFileUploadAndSend} className="ds-btn ds-btn-green" style={{ padding: "4px 10px", fontSize: 11.5 }}>
+                        {uploadingFile ? "Uploading..." : "Send File"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedFile(null);
+                          if (fileInputRef.current) fileInputRef.current.value = "";
+                        }}
+                        className="ds-btn"
+                        style={{ padding: "4px 8px", fontSize: 11.5 }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
 
-<button
-type="button"
-onClick={() => {
-setSelectedFile(null);
-if (fileInputRef.current) fileInputRef.current.value = "";
-}}
-className="ds-btn"
-style={{ padding: "4px 8px", fontSize: 11.5 }}
->
-Cancel
+                <form onSubmit={handleSendMessage} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                    style={{ display: "none" }}
+                  />
+                  <button type="button" onClick={() => fileInputRef.current?.click()} className="ds-btn" title="Attach File">
+                    📎
+                  </button>
+                  <input
+                    type="text"
+                    value={newMessage}
+                    onChange={(e) => setNewMessage(e.target.value)}
+                    placeholder="Write a protected message inside this Deal Room..."
+                    className="ds-input"
+                  />
+                  <button disabled={sendingMsg || !newMessage.trim()} type="submit" className="ds-btn ds-btn-primary" style={{ padding: "11px 18px" }}>
+                    {sendingMsg ? "Sending..." : "Send →"}
+                  </button>
+                </form>
+              </>
+            )}
+          </div>
+        </div>
 
-
-
-)}
-<form onSubmit={handleSendMessage} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-<input
-ref={fileInputRef}
-type="file"
-onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
-style={{ display: "none" }}
-/>
-<button type="button" onClick={() => fileInputRef.current?.click()} className="ds-btn" title="Attach File">
-📎
-
-<input
-type="text"
-value={newMessage}
-onChange={(e) => setNewMessage(e.target.value)}
-placeholder="Write a protected message inside this Deal Room..."
-className="ds-input"
-/>
-<button disabled={sendingMsg || !newMessage.trim()} type="submit" className="ds-btn ds-btn-primary" style={{ padding: "11px 18px" }}>
-{sendingMsg ? "Sending..." : "Send →"}
-
-
-</>
-)}
 {showTermsModal && (
           <div className="ds-modal-backdrop" onClick={() => setShowTermsModal(false)}>
             <div className="ds-card" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 620, maxHeight: "88vh", display: "flex", flexDirection: "column", gap: 12 }}>
