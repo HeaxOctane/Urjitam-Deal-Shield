@@ -61,7 +61,6 @@ export default function NewDealForm() {
       setLoading(false);
     }
   };
-  };
 
   const update = (k, v) => setForm({ ...form, [k]: v });
 
