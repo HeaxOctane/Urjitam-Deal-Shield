@@ -68,9 +68,10 @@ export default function DealShieldRoom() {
   const [ticketModalOpen, setTicketModalOpen] = useState(false);
   const [ticketCompany, setTicketCompany] = useState("");
   const [ticketPhone, setTicketPhone] = useState("");
-  const [ticketQuery, setTicketQuery] = useState("");
+    const [ticketQuery, setTicketQuery] = useState("");
   const [submittingTicket, setSubmittingTicket] = useState(false);
   const [resolvedBannerText, setResolvedBannerText] = useState("");
+  const [backupConfirmModal, setBackupConfirmModal] = useState(false);
 
   const chatBottomRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -403,10 +404,48 @@ export default function DealShieldRoom() {
     alert("✅ Support ticket has been raised will get resolved shortly by Urjitam Deal Shield Team");
   };
 
-  const copyRoomLink = () => {
+   const copyRoomLink = () => {
     navigator.clipboard.writeText(`${window.location.origin}/?room=${roomId}`);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
+  };
+
+  const downloadChatRoomBackup = () => {
+    const visibleMsgs = messages.filter((m) => {
+      const raw = String(m.content || "");
+      return !raw.startsWith("[PIN_MSG]") && !raw.startsWith("[UNPIN_MSG]");
+    });
+
+    const rowsHtml = visibleMsgs.map((m) => {
+      const { replyTo, body } = parseMessagePayload(m.content);
+      const replyHtml = replyTo
+        ? `<div style="background:#f1f5f9;border-left:3px solid #2563eb;padding:4px 8px;margin-top:4px;font-size:12px;color:#334155;">↩ <strong>${replyTo.sender}:</strong> ${replyTo.snippet}</div>`
+        : "";
+      return `
+        <div style="border-bottom:1px solid #e2e8f0;padding:10px 0;">
+          <div style="font-size:12px;color:#475569;"><strong>${m.sender_name || m.sender_email || "User"}</strong> (${m.sender_role}) • ${formatDateTime(m.created_at)}</div>
+          ${replyHtml}
+          <div style="font-size:14px;color:#0f172a;margin-top:4px;white-space:pre-wrap;">${body}</div>
+          ${m.file_name ? `<div style="font-size:12px;color:#2563eb;margin-top:4px;">📎 Attachment: ${m.file_name} (${m.file_url || ""})</div>` : ""}
+        </div>
+      `;
+    }).join("");
+
+    const htmlDoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Deal Shield Chat Backup - ${roomId}</title></head>
+      <body style="font-family:Arial,sans-serif;max-width:800px;margin:30px auto;padding:20px;color:#0f172a;">
+        <h2 style="color:#1d4ed8;margin-bottom:4px;">🛡️ Urjitam Deal Shield — Official Chat Room Backup</h2>
+        <p style="font-size:13px;color:#475569;"><strong>Room ID:</strong> ${roomId} | <strong>Status:</strong> ${String(deal?.status || "pending").toUpperCase()}</p>
+        <p style="font-size:13px;color:#475569;"><strong>Backup Generated:</strong> ${formatDateTime(new Date().toISOString())} by ${userEmail}</p>
+        <p style="font-size:13px;color:#475569;"><strong>Party A:</strong> ${deal?.customer_name || ""} (${deal?.customer_email || ""}) | <strong>Party B:</strong> ${deal?.party_b_name || ""} (${deal?.party_b_email || ""})</p>
+        <hr style="margin:18px 0;border:none;border-top:2px solid #1d4ed8;" />
+        ${rowsHtml || "<p>No messages recorded in this room.</p>"}
+      </body></html>`;
+
+    const blob = new Blob([htmlDoc], { type: "text/html" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `DealShield_${roomId}_ChatBackup.html`;
+    a.click();
   };
 
   const isLight = theme === "light";
@@ -755,16 +794,21 @@ export default function DealShieldRoom() {
                 🌙 Dark
               </button>
             </div>
-
             <button type="button" onClick={() => setTicketModalOpen(true)} className="ds-btn ds-btn-ticket">
               🎫 Support Ticket
             </button>
+            {deal && (
+              <button type="button" onClick={() => setBackupConfirmModal(true)} className="ds-hdr-btn" title="Download offline HTML chat backup">
+                📥 Backup Chat
+              </button>
+            )}
             <button type="button" onClick={copyRoomLink} className="ds-hdr-btn">
               {copiedLink ? "✓ Copied" : "🔗 Invite Link"}
             </button>
             <button type="button" onClick={() => supabase.auth.signOut()} className="ds-hdr-btn">
               Sign Out
             </button>
+
           </div>
         </div>
 
@@ -972,12 +1016,84 @@ export default function DealShieldRoom() {
                   />
                 </div>
                 <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 6 }}>
-                  <button type="button" onClick={() => setTicketModalOpen(false)} className="ds-btn">Cancel</button>
+                                   <button type="button" onClick={() => setTicketModalOpen(false)} className="ds-btn">Cancel</button>
                   <button disabled={submittingTicket} type="submit" className="ds-btn ds-btn-primary">
                     {submittingTicket ? "Submitting..." : "Submit Ticket"}
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {backupConfirmModal && (
+          <div
+            onClick={() => setBackupConfirmModal(false)}
+            style={{
+              position: "fixed",
+              inset: 0,
+              background: "rgba(2, 6, 23, 0.78)",
+              backdropFilter: "blur(4px)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              zIndex: 9999,
+              padding: 16
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="ds-card"
+              style={{
+                width: "100%",
+                maxWidth: 420,
+                border: `1.5px solid ${isLight ? "#cbd5e1" : "#2d5599"}`
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
+                <span
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: 10,
+                    background: isLight ? "#dbeafe" : "rgba(37, 99, 235, 0.22)",
+                    color: "#3b82f6",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: 18,
+                    flexShrink: 0
+                  }}
+                >
+                  🛡️
+                </span>
+                <div>
+                  <h3 style={{ fontSize: 16, fontWeight: 800, margin: 0 }}>Download Chat Room Backup?</h3>
+                  <span style={{ fontSize: 11, fontWeight: 600, color: "#3b82f6" }}>
+                    Official HTML Audit Transcript • Room {roomId}
+                  </span>
+                </div>
+              </div>
+
+              <p style={{ fontSize: 13, color: isLight ? "#475569" : "#cbd5e1", lineHeight: 1.55, marginBottom: 20 }}>
+                This will save a timestamped offline copy of all messages, replies, and shared file links in Room <strong>{roomId}</strong> to your device.
+              </p>
+
+              <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+                <button type="button" onClick={() => setBackupConfirmModal(false)} className="ds-btn">
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBackupConfirmModal(false);
+                    downloadChatRoomBackup();
+                  }}
+                  className="ds-btn ds-btn-primary"
+                >
+                  ✓ Confirm &amp; Download
+                </button>
+              </div>
             </div>
           </div>
         )}
