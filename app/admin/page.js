@@ -11,10 +11,9 @@ const supabase = createClient(
 );
 
 const PRIMARY_ADMIN_EMAILS = [
-  "ceo@urjitam.com",
-  "info@urjitam.com",
-  "support@urjitam.com",
-  "admin@urjitam.com"
+const PRIMARY_ADMIN_EMAILS = [
+  "tohexaoctane@gmail.com",
+  "your-second-email@domain.com"
 ];
 
 function formatDateTime(iso) {
@@ -89,11 +88,10 @@ export default function AdminCommandCenter() {
     setThemeMode(nextMode);
     localStorage.setItem("uds_theme_mode", nextMode);
   };
-
   const checkAdminAccess = async (emailToVerify) => {
     const clean = String(emailToVerify || "").trim().toLowerCase();
     if (!clean) return null;
-    if (PRIMARY_ADMIN_EMAILS.includes(clean) || clean.endsWith("@urjitam.com")) {
+    if (PRIMARY_ADMIN_EMAILS.includes(clean)) {
       return { email: clean, name: "Urjitam Admin" };
     }
     const { data } = await supabase
