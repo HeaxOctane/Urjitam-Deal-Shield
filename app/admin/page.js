@@ -9,8 +9,6 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL || "https://supabase.co",
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "placeholder-anon-key"
 );
-
-const PRIMARY_ADMIN_EMAILS = [
 const PRIMARY_ADMIN_EMAILS = [
   "tohexaoctane@gmail.com",
   "your-second-email@domain.com"
