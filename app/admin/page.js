@@ -586,7 +586,7 @@ export default function AdminCommandCenter() {
                   borderRadius: 7,
                   padding: "5px 10px",
                   fontSize: 11,
-                  font-Weight: 700,
+                  fontWeight: 700,
                   cursor: "pointer"
                 }}
               >
