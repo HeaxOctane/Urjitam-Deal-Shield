@@ -27,9 +27,6 @@ function formatDateTime(iso) {
 export default function AdminDashboard() {
   const [theme, setTheme] = useState("dark");
   const [adminEmail, setAdminEmail] = useState("");
-  const [storedBackupsOpen, setStoredBackupsOpen] = useState(false);
-  const [storedBackups, setStoredBackups] = useState([]);
-  const [backupSearchId, setBackupSearchId] = useState("");
   const [loginInput, setLoginInput] = useState("");
   const [loginError, setLoginError] = useState("");
 
@@ -37,10 +34,13 @@ export default function AdminDashboard() {
   const [selectedDeal, setSelectedDeal] = useState(null);
   const [roomMessages, setRoomMessages] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
-    const [statusFilter, setStatusFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [adminNote, setAdminNote] = useState("");
   const [backupModalDeal, setBackupModalDeal] = useState(null);
+  const [storedBackupsOpen, setStoredBackupsOpen] = useState(false);
+  const [storedBackups, setStoredBackups] = useState([]);
+  const [backupSearchId, setBackupSearchId] = useState("");
   const [mobileListOpen, setMobileListOpen] = useState(false);
 
   useEffect(() => {
