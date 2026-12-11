@@ -641,9 +641,10 @@ export default function DealRoomWorkspace() {
     .ds-shell { min-height: 100dvh; display: flex; flex-direction: column; width: 100%; }
     .ds-header { background: linear-gradient(135deg, #0a1f44 0%, #1d4ed8 68%, #0284c7 100%); color: #ffffff; padding: 12px 18px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; box-shadow: 0 8px 24px rgba(2, 8, 23, 0.35); position: sticky; top: 0; z-index: 40; }
     .ds-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #e0f2fe; background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.32); padding: 4px 10px; border-radius: 999px; }
-    .ds-layout { max-width: 1260px; width: 100%; margin: 14px auto; padding: 0 12px; display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 14px; flex: 1; align-items: stretch; }
+        .ds-layout { max-width: 1120px; width: 100%; margin: 14px auto; padding: 0 12px; display: block; flex: 1; }
     .ds-card { background: ${isLight ? "#ffffff" : "#0f1b38"}; border: 1px solid ${isLight ? "#cbd8f5" : "#23386b"}; border-radius: 16px; padding: 16px; box-shadow: ${isLight ? "0 10px 28px rgba(15, 23, 42, 0.05)" : "0 14px 36px rgba(2, 6, 23, 0.5)"}; min-width: 0; }
-    .ds-sidebar { display: flex; flex-direction: column; gap: 10px; max-height: calc(100dvh - 104px); overflow-y: auto; }
+    .ds-drawer-backdrop { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.68); z-index: 9500; display: flex; }
+    .ds-drawer-panel { width: 100%; max-width: 340px; height: 100dvh; background: ${isLight ? "#ffffff" : "#0f1b38"}; border-right: 1px solid ${isLight ? "#cbd8f5" : "#23386b"}; padding: 18px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; box-shadow: 12px 0 32px rgba(2, 6, 23, 0.45); }
     .ds-chat-panel { display: flex; flex-direction: column; gap: 10px; min-height: calc(100dvh - 104px); max-height: calc(100dvh - 104px); }
     .ds-feed { flex: 1; min-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 6px 4px; }
     .ds-msg-bubble { max-width: 78%; border-radius: 13px; padding: 10px 13px; font-size: 13px; word-break: break-word; overflow-wrap: anywhere; }
@@ -655,12 +656,8 @@ export default function DealRoomWorkspace() {
     .ds-btn-primary { background: #2563eb; border-color: #3b82f6; color: #ffffff; }
     .ds-btn-header { background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.3); color: #ffffff; padding: 6px 11px; border-radius: 9px; font-size: 12px; font-weight: 700; cursor: pointer; text-decoration: none; white-space: nowrap; }
     .ds-btn-header:hover { background: rgba(255, 255, 255, 0.26); }
-    .ds-mobile-only { display: none; }
-    @media (max-width: 860px) {
-      .ds-layout { grid-template-columns: minmax(0, 1fr); margin: 8px auto; padding: 0 8px; }
-      .ds-mobile-only { display: inline-flex; }
-      .ds-sidebar { display: none; max-height: none; }
-      .ds-sidebar.ds-sidebar-open { display: flex; position: fixed; inset: 0; z-index: 9500; border-radius: 0; max-height: 100dvh; padding: 18px; }
+        @media (max-width: 860px) {
+      .ds-layout { margin: 8px auto; padding: 0 8px; }
       .ds-chat-panel { min-height: calc(100dvh - 96px); max-height: calc(100dvh - 96px); padding: 12px; border-radius: 13px; }
       .ds-msg-bubble { max-width: 90%; }
       .ds-header { padding: 10px 12px; }
@@ -746,8 +743,9 @@ export default function DealRoomWorkspace() {
           <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
             <button
               type="button"
-              onClick={() => setMobileDrawerOpen(true)}
-              className="ds-btn-header ds-mobile-only"
+              onClick={() => setRoomsDrawerOpen(true)}
+              className="ds-btn-header"
+              title="Open your active Deal Rooms list"
             >
               ☰ Rooms ({myDeals.length})
             </button>
@@ -768,52 +766,56 @@ export default function DealRoomWorkspace() {
             <button type="button" onClick={handleLogout} className="ds-btn-header">Switch Email</button>
           </div>
         </div>
+        {roomsDrawerOpen && (
+          <div onClick={() => setRoomsDrawerOpen(false)} className="ds-drawer-backdrop">
+            <div onClick={(e) => e.stopPropagation()} className="ds-drawer-panel">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingBottom: 8, borderBottom: `1px solid ${isLight ? "#e2e8f0" : "#23386b"}` }}>
+                <div style={{ fontSize: 12, color: isLight ? "#475569" : "#94a3b8", wordBreak: "break-all" }}>
+                  Signed in as <strong style={{ color: "#2563eb" }}>{userEmail}</strong>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRoomsDrawerOpen(false)}
+                  className="ds-btn"
+                >
+                  ✕ Close
+                </button>
+              </div>
+              <div style={{ fontSize: 13.5, fontWeight: 800 }}>Active Deal Rooms ({myDeals.length})</div>
+              {loadingDeals ? (
+                <div style={{ fontSize: 12.5 }}>Loading rooms...</div>
+              ) : myDeals.length === 0 ? (
+                <div style={{ fontSize: 12.5, color: isLight ? "#64748b" : "#94a3b8", lineHeight: 1.5 }}>
+                  No active Deal Rooms linked to this email. <a href="/new" style={{ color: "#2563eb", fontWeight: 700 }}>Start a new Deal Room →</a>
+                </div>
+              ) : (
+                myDeals.map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => selectAndLoadRoom(d)}
+                    style={{
+                      textAlign: "left",
+                      padding: "11px 12px",
+                      borderRadius: 11,
+                      border: activeDeal?.id === d.id ? "2px solid #2563eb" : `1px solid ${isLight ? "#cbd5e1" : "#23386b"}`,
+                      background: activeDeal?.id === d.id ? (isLight ? "#eff6ff" : "#13254c") : (isLight ? "#f8fafc" : "#081024"),
+                      color: "inherit",
+                      cursor: "pointer"
+                    }}
+                  >
+                    <div style={{ fontSize: 13.5, fontWeight: 800 }}>{getRoomTitle(d)}</div>
+                    <div style={{ fontSize: 11, color: isLight ? "#64748b" : "#94a3b8", marginTop: 3 }}>
+                      ID: {d.id} • {String(d.status || "active").toUpperCase()}
+                    </div>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        )}
 
         <div className="ds-layout">
-          <div className={`ds-card ds-sidebar ${mobileDrawerOpen ? "ds-sidebar-open" : ""}`}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <div style={{ fontSize: 12, color: isLight ? "#475569" : "#94a3b8", wordBreak: "break-all" }}>
-                Signed in as <strong style={{ color: "#2563eb" }}>{userEmail}</strong>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMobileDrawerOpen(false)}
-                className="ds-btn ds-mobile-only"
-              >
-                ✕ Close
-              </button>
-            </div>
-            <div style={{ fontSize: 13, fontWeight: 800 }}>Your Deal Rooms ({myDeals.length})</div>
-            {loadingDeals ? (
-              <div style={{ fontSize: 12.5 }}>Loading rooms...</div>
-            ) : myDeals.length === 0 ? (
-              <div style={{ fontSize: 12.5, color: isLight ? "#64748b" : "#94a3b8", lineHeight: 1.5 }}>
-                No Deal Rooms linked to this email yet. <a href="/new" style={{ color: "#2563eb", fontWeight: 700 }}>Start a new Deal Room →</a>
-              </div>
-            ) : (
-              myDeals.map((d) => (
-                <button
-                  key={d.id}
-                  type="button"
-                  onClick={() => selectAndLoadRoom(d)}
-                  style={{
-                    textAlign: "left",
-                    padding: "11px 12px",
-                    borderRadius: 11,
-                    border: activeDeal?.id === d.id ? "2px solid #2563eb" : `1px solid ${isLight ? "#cbd5e1" : "#23386b"}`,
-                    background: activeDeal?.id === d.id ? (isLight ? "#eff6ff" : "#13254c") : (isLight ? "#f8fafc" : "#081024"),
-                    color: "inherit",
-                    cursor: "pointer"
-                  }}
-                >
-                  <div style={{ fontSize: 13.5, fontWeight: 800 }}>{getRoomTitle(d)}</div>
-                  <div style={{ fontSize: 11, color: isLight ? "#64748b" : "#94a3b8", marginTop: 3 }}>
-                    ID: {d.id} • {String(d.status || "active").toUpperCase()}
-                  </div>
-                </button>
-              ))
-            )}
-          </div>
           {!activeDeal ? (
             <div className="ds-card" style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: 340 }}>
               <div style={{ textAlign: "center", maxWidth: 400 }}>
@@ -831,9 +833,8 @@ export default function DealRoomWorkspace() {
                   <div style={{ fontSize: 12, fontWeight: 700, color: isLight ? "#065f46" : "#a7f3d0" }}>
                     🎉 Deal Room created! Share this link or invite party members to begin.
                   </div>
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                    <button type="button" onClick={handleShareRoomLink} className="ds-btn ds-btn-primary">🔗 Share</button>
-                    <button type="button" onClick={() => setInviteModalOpen(true)} className="ds-btn">+ Invite</button>
+                                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    <button type="button" onClick={() => setInviteModalOpen(true)} className="ds-btn ds-btn-primary">+ Invite &amp; Share</button>
                     <button type="button" onClick={() => setShowInviteBanner(false)} className="ds-btn">✕</button>
                   </div>
                 </div>
@@ -846,14 +847,10 @@ export default function DealRoomWorkspace() {
                     <strong style={{ color: "#10b981" }}>Party A:</strong> {activeDeal.customer_name} &nbsp;|&nbsp; <strong style={{ color: "#10b981" }}>Party B:</strong> {activeDeal.party_b_name}
                   </div>
                 </div>
-
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  <button type="button" onClick={handleShareRoomLink} className="ds-btn">🔗 Share</button>
-                  {(currentUserInfo.role === "Party A" || currentUserInfo.role === "Party B" || isAdminUser) && (
-                    <button type="button" onClick={() => setInviteModalOpen(true)} className="ds-btn">+ Invite</button>
-                  )}
+                  <button type="button" onClick={() => setInviteModalOpen(true)} className="ds-btn ds-btn-primary">+ Invite</button>
                   <button type="button" onClick={() => setTicketModalOpen(true)} className="ds-btn">🎫 Ticket</button>
-                  <button type="button" onClick={() => setBackupConfirmOpen(true)} className="ds-btn">📥 Backup</button>
+                <button type="button" onClick={() => setBackupConfirmOpen(true)} className="ds-btn">📥 Backup</button>
                   {isRoomActive && (currentUserInfo.role === "Party A" || currentUserInfo.role === "Party B") && (
                     <button type="button" onClick={handleRequestOrConfirmClose} className="ds-btn" style={{ borderColor: "#f59e0b", color: "#f59e0b" }}>
                       {closeAgreement.pAConfirmed || closeAgreement.pBConfirmed ? "🤝 Confirm Close" : "🔒 Close Deal"}
@@ -1034,27 +1031,74 @@ export default function DealRoomWorkspace() {
             </div>
           )}
         </div>
-        {inviteModalOpen && (
+        {inviteModalOpen && activeDeal && (
           <div onClick={() => setInviteModalOpen(false)} style={{ position: "fixed", inset: 0, background: "rgba(2, 6, 23, 0.78)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}>
-            <div onClick={(e) => e.stopPropagation()} className="ds-card" style={{ width: "100%", maxWidth: 420 }}>
-              <h3 style={{ fontSize: 17, fontWeight: 800, marginBottom: 8 }}>👥 Invite Party Member</h3>
-              <p style={{ fontSize: 12.5, color: isLight ? "#64748b" : "#94a3b8", marginBottom: 12 }}>
-                Authorize a colleague or team member using their verified email ID to participate in this Deal Room.
-              </p>
-              <form onSubmit={handleInviteMember} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                <input type="text" required value={inviteName} onChange={(e) => setInviteName(e.target.value)} placeholder="Member Full Name *" className="ds-input" />
-                <input type="email" required value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="Member Verified Email ID *" className="ds-input" />
-                <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 6 }}>
-                  <button type="button" onClick={() => setInviteModalOpen(false)} className="ds-btn">Cancel</button>
-                  <button disabled={invitingMember} type="submit" className="ds-btn ds-btn-primary">
-                    {invitingMember ? "Inviting..." : "Authorize & Invite"}
+            <div onClick={(e) => e.stopPropagation()} className="ds-card" style={{ width: "100%", maxWidth: 450, display: "flex", flexDirection: "column", gap: 14 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <h3 style={{ fontSize: 17, fontWeight: 800 }}>🔗 Share &amp; Invite to Deal Room</h3>
+                <button type="button" onClick={() => setInviteModalOpen(false)} className="ds-btn" style={{ padding: "4px 8px" }}>✕</button>
+              </div>
+
+              <div style={{ padding: 12, borderRadius: 12, background: isLight ? "#f8fafc" : "#081024", border: `1px solid ${isLight ? "#cbd5e1" : "#2c447a"}`, display: "flex", flexDirection: "column", gap: 10 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: isLight ? "#475569" : "#94a3b8" }}>
+                  Share Deal Room Link
+                </div>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <input
+                    type="text"
+                    readOnly
+                    value={getRoomShareDetails().url}
+                    className="ds-input"
+                    style={{ fontSize: 12, padding: "8px 10px" }}
+                  />
+                  <button type="button" onClick={handleCopyRoomLink} className="ds-btn ds-btn-primary">
+                    {linkCopiedFlag ? "✓ Copied!" : "📋 Copy"}
                   </button>
                 </div>
-              </form>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>
+                  <button type="button" onClick={handleNativeShare} className="ds-btn" style={{ justifyContent: "center" }}>
+                    📤 Share App
+                  </button>
+                  <a
+                    href={`https://wa.me{encodeURIComponent(getRoomShareDetails().text)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="ds-btn"
+                    style={{ justifyContent: "center", color: "#10b981", borderColor: "#10b981" }}
+                  >
+                    💬 WhatsApp
+                  </a>
+                  <a
+                    href={`mailto:?subject=${encodeURIComponent(getRoomShareDetails().title)}&body=${encodeURIComponent(getRoomShareDetails().text)}`}
+                    className="ds-btn"
+                    style={{ justifyContent: "center" }}
+                  >
+                    ✉️ Email
+                  </a>
+                </div>
+              </div>
+
+              {(currentUserInfo.role === "Party A" || currentUserInfo.role === "Party B" || isAdminUser) && (
+                <div style={{ paddingTop: 10, borderTop: `1px solid ${isLight ? "#e2e8f0" : "#23386b"}` }}>
+                  <div style={{ fontSize: 13.5, fontWeight: 800, marginBottom: 4 }}>👥 Authorize New Member by Email</div>
+                  <p style={{ fontSize: 12, color: isLight ? "#64748b" : "#94a3b8", marginBottom: 10 }}>
+                    Grant official Deal Room access to a colleague or team member using their verified email ID.
+                  </p>
+                  <form onSubmit={handleInviteMember} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                    <input type="text" required value={inviteName} onChange={(e) => setInviteName(e.target.value)} placeholder="Member Full Name *" className="ds-input" />
+                    <input type="email" required value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="Member Verified Email ID *" className="ds-input" />
+                    <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
+                      <button type="button" onClick={() => setInviteModalOpen(false)} className="ds-btn">Close</button>
+                      <button disabled={invitingMember} type="submit" className="ds-btn ds-btn-primary">
+                        {invitingMember ? "Inviting..." : "Authorize & Invite"}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
             </div>
           </div>
         )}
-
         {ticketModalOpen && (
           <div onClick={() => setTicketModalOpen(false)} style={{ position: "fixed", inset: 0, background: "rgba(2, 6, 23, 0.78)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}>
             <div onClick={(e) => e.stopPropagation()} className="ds-card" style={{ width: "100%", maxWidth: 440 }}>
