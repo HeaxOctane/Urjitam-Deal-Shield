@@ -1,4 +1,3 @@
-// === SECTION: DEAL ROOM WORKSPACE CONFIG & HELPERS ===
 "use client";
 
 export const dynamic = "force-dynamic";
@@ -57,7 +56,24 @@ function parseMessagePayload(rawContent) {
   return { replyTo: null, body: text };
 }
 
-// === SECTION: DEAL ROOM WORKSPACE STATE & SESSION INIT ===
+function AttachmentIcon({ size = 15 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      style={{ display: "inline-block", verticalAlign: "middle", flexShrink: 0 }}
+    >
+      <path d="M10 9.5v6a2 2 0 0 0 4 0V7a4 4 0 0 0-8 0v8.5a6 6 0 0 0 12 0V9.5" />
+    </svg>
+  );
+}
+
 export default function DealRoomWorkspace() {
   const [theme, setTheme] = useState("light");
   const [userEmail, setUserEmail] = useState("");
@@ -94,7 +110,6 @@ export default function DealRoomWorkspace() {
   const chatBottomRef = useRef(null);
   const fileInputRef = useRef(null);
   const seenSolvedRef = useRef(new Set());
-
   useEffect(() => {
     const savedTheme = localStorage.getItem("ds_theme_mode");
     if (savedTheme === "light" || savedTheme === "dark") setTheme(savedTheme);
@@ -116,7 +131,7 @@ export default function DealRoomWorkspace() {
     setTheme(next);
     localStorage.setItem("ds_theme_mode", next);
   };
-  // === SECTION: VERIFIED EMAIL SESSION, REALTIME SYNC & GREETING ===
+
   const initializeVerifiedSession = async (cleanEmail) => {
     setLoadingDeals(true);
     setUserEmail(cleanEmail);
@@ -230,7 +245,6 @@ export default function DealRoomWorkspace() {
     };
   }, [activeDeal?.id]);
 
-  // === SECTION: ROLE DETECTION, TERMS ACCEPTANCE, MUTUAL CLOSE & INVITES ===
   const getCurrentUserRoleInfo = (dealObj) => {
     if (!dealObj || !userEmail) return { role: "Member", name: userEmail };
     const clean = userEmail.toLowerCase();
@@ -307,7 +321,6 @@ export default function DealRoomWorkspace() {
     ]);
     setActiveDeal({ ...activeDeal, ...updateCol });
   };
-
   const handleRequestOrConfirmClose = async () => {
     if (!activeDeal) return;
     const { role, name } = getCurrentUserRoleInfo(activeDeal);
@@ -353,6 +366,7 @@ export default function DealRoomWorkspace() {
       setActiveDeal({ ...activeDeal, status: "closed" });
     }
   };
+
   const handleInviteMember = async (e) => {
     e.preventDefault();
     if (!activeDeal || !inviteName.trim() || !inviteEmail.trim()) return;
@@ -406,8 +420,6 @@ export default function DealRoomWorkspace() {
     }
     setInvitingMember(false);
   };
-
-  // === SECTION: MESSAGING, PINNING, MEDIA UPLOAD, SUPPORT TICKETS & CHATUP ===
   const handleSendMessage = async (e) => {
     e.preventDefault();
     if (!activeDeal || !msgText.trim() || sendingMsg) return;
@@ -445,6 +457,7 @@ export default function DealRoomWorkspace() {
     setReplyTarget(null);
     setSendingMsg(false);
   };
+
   const handleFileUpload = (e) => {
     const picked = Array.from(e.target.files || []);
     if (fileInputRef.current) fileInputRef.current.value = "";
@@ -494,7 +507,7 @@ export default function DealRoomWorkspace() {
         sender_role: role,
         sender_name: name,
         sender_email: userEmail,
-        content: `📎 Shared media/document: ${file.name}`,
+        content: `Shared media/document: ${file.name}`,
         file_name: file.name,
         file_url: publicUrl
       });
@@ -503,6 +516,7 @@ export default function DealRoomWorkspace() {
     setQueuedFiles([]);
     setUploadingFile(false);
   };
+
   const handleTogglePin = async (msgObj, currentlyPinned) => {
     if (!activeDeal) return;
     const { name } = getCurrentUserRoleInfo(activeDeal);
@@ -515,7 +529,6 @@ export default function DealRoomWorkspace() {
       content: tag
     });
   };
-
   const handleRaiseTicket = async (e) => {
     e.preventDefault();
     if (!activeDeal || !ticketQuery.trim()) return;
@@ -604,7 +617,6 @@ export default function DealRoomWorkspace() {
     a.click();
   };
 
-  // === SECTION: RESPONSIVE WORKSPACE STYLES (MOBILE, TABLET & DESKTOP) ===
   const isLight = theme === "light";
 
   const WORKSPACE_STYLES = `
@@ -632,16 +644,16 @@ export default function DealRoomWorkspace() {
       .ds-layout { grid-template-columns: minmax(0, 1fr); margin: 8px auto; padding: 0 8px; }
       .ds-mobile-only { display: inline-flex; }
       .ds-sidebar { display: none; max-height: none; }
-.ds-sidebar.ds-sidebar-open { display: flex; position: fixed; inset: 0; z-index: 9500; border-radius: 0; max-height: 100dvh; padding: 18px; }
-.ds-chat-panel { min-height: calc(100dvh - 96px); max-height: calc(100dvh - 96px); padding: 12px; border-radius: 13px; }
-.ds-msg-bubble { max-width: 90%; }
-.ds-header { padding: 10px 12px; }
-.ds-composer { flex-wrap: wrap; }
-.ds-composer .ds-input { flex: 1 1 100%; order: 1; }
-.ds-composer .ds-attach-btn { flex: 1; order: 2; }
-.ds-composer .ds-send-btn { flex: 1; order: 3; }
-}
-`;  // === SECTION: VERIFIED EMAIL LOGIN GATE & TOP NAVIGATION ===
+      .ds-sidebar.ds-sidebar-open { display: flex; position: fixed; inset: 0; z-index: 9500; border-radius: 0; max-height: 100dvh; padding: 18px; }
+      .ds-chat-panel { min-height: calc(100dvh - 96px); max-height: calc(100dvh - 96px); padding: 12px; border-radius: 13px; }
+      .ds-msg-bubble { max-width: 90%; }
+      .ds-header { padding: 10px 12px; }
+      .ds-composer { flex-wrap: wrap; }
+      .ds-composer .ds-input { flex: 1 1 100%; order: 1; }
+      .ds-composer .ds-attach-btn { flex: 1; order: 2; }
+      .ds-composer .ds-send-btn { flex: 1; order: 3; }
+    }
+  `;
   if (!userEmail) {
     return (
       <>
@@ -709,6 +721,7 @@ export default function DealRoomWorkspace() {
   const termsStatus = getTermsStatus(activeDeal, messages);
   const closeAgreement = getCloseAgreementStatus(messages);
   const isRoomActive = String(activeDeal?.status || "active").trim().toLowerCase() === "active";
+
   return (
     <>
       <style>{WORKSPACE_STYLES}</style>
@@ -739,7 +752,7 @@ export default function DealRoomWorkspace() {
             <button type="button" onClick={handleLogout} className="ds-btn-header">Switch Email</button>
           </div>
         </div>
-        {/* === SECTION: SIDEBAR ROOM LIST & ACTIVE ROOM CONTROLS === */}
+
         <div className="ds-layout">
           <div className={`ds-card ds-sidebar ${mobileDrawerOpen ? "ds-sidebar-open" : ""}`}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -785,7 +798,6 @@ export default function DealRoomWorkspace() {
               ))
             )}
           </div>
-
           {!activeDeal ? (
             <div className="ds-card" style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: 340 }}>
               <div style={{ textAlign: "center", maxWidth: 400 }}>
@@ -856,12 +868,11 @@ export default function DealRoomWorkspace() {
               )}
 
               {pinnedMessages.length > 0 && (
-                <div style={{ padding: "7px 10px", borderRadius: 9, background: isLight ? "#fefce8" : "#262110", border: "1px solid #eab308", fontSize: 11.5 }}>
-                  <strong>📌 Pinned:</strong>{" "}
-                  {pinnedMessages.map((pm) => parseMessagePayload(pm.content).body.slice(0, 70)).join(" • ")}
+                <div style={{ padding: "7px 10px", borderRadius: 9, background: isLight ? "#fefce8" : "#262110", border: "1px solid #eab308", fontSize: 11.5, display: "flex", alignItems: "center", gap: 6 }}>
+                  <strong style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><AttachmentIcon size={14} /> Pinned:</strong>{" "}
+                  <span>{pinnedMessages.map((pm) => parseMessagePayload(pm.content).body.slice(0, 70)).join(" • ")}</span>
                 </div>
               )}
-              {/* === SECTION: LIVE MESSAGE FEED, MEDIA VIEWER & COMPOSER === */}
               <div className="ds-feed">
                 {loadingChat ? (
                   <div style={{ fontSize: 13 }}>Loading conversation...</div>
@@ -871,6 +882,7 @@ export default function DealRoomWorkspace() {
                     const isSystem = m.sender_role === "System";
                     const isPinned = pinnedSet.has(String(m.id));
                     const { replyTo, body } = parseMessagePayload(m.content);
+                    const cleanBody = body.replace(/^📎\s*/, "");
                     const isImg = m.file_url && /\.(png|jpe?g|gif|webp)$/i.test(m.file_name || m.file_url);
 
                     return (
@@ -895,7 +907,7 @@ export default function DealRoomWorkspace() {
                             <span style={{ display: "inline-flex", gap: 6 }}>
                               <button
                                 type="button"
-                                onClick={() => setReplyTarget({ id: m.id, sender: m.sender_name, snippet: body.slice(0, 60) })}
+                                onClick={() => setReplyTarget({ id: m.id, sender: m.sender_name, snippet: cleanBody.slice(0, 60) })}
                                 style={{ background: "none", border: "none", color: "inherit", cursor: "pointer", fontSize: 11, fontWeight: 700 }}
                               >
                                 ↩ Reply
@@ -903,9 +915,9 @@ export default function DealRoomWorkspace() {
                               <button
                                 type="button"
                                 onClick={() => handleTogglePin(m, isPinned)}
-                                style={{ background: "none", border: "none", color: "inherit", cursor: "pointer", fontSize: 11, fontWeight: 700 }}
+                                style={{ background: "none", border: "none", color: "inherit", cursor: "pointer", fontSize: 11, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 3 }}
                               >
-                                {isPinned ? "Unpin" : "📌 Pin"}
+                                {isPinned ? "Unpin" : <><AttachmentIcon size={13} /> Pin</>}
                               </button>
                             </span>
                           )}
@@ -917,15 +929,15 @@ export default function DealRoomWorkspace() {
                           </div>
                         )}
 
-                        <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{body}</div>
+                        <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{cleanBody}</div>
 
                         {m.file_url && (
                           <div style={{ marginTop: 8 }}>
                             {isImg && (
                               <img src={m.file_url} alt={m.file_name || "Attachment"} style={{ maxWidth: "100%", maxHeight: 220, borderRadius: 8, display: "block", marginBottom: 6 }} />
                             )}
-                            <a href={m.file_url} target="_blank" rel="noreferrer" style={{ color: isMine ? "#bfdbfe" : "#2563eb", fontWeight: 700, fontSize: 12 }}>
-                              📎 Open / Download {m.file_name || "Attachment"} ↗
+                            <a href={m.file_url} target="_blank" rel="noreferrer" style={{ color: isMine ? "#bfdbfe" : "#2563eb", fontWeight: 700, fontSize: 12, display: "inline-flex", alignItems: "center", gap: 5 }}>
+                              <AttachmentIcon size={14} /> Open / Download {m.file_name || "Attachment"} ↗
                             </a>
                           </div>
                         )}
@@ -935,17 +947,17 @@ export default function DealRoomWorkspace() {
                 )}
                 <div ref={chatBottomRef} />
               </div>
-
               {replyTarget && (
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 12px", borderRadius: 8, background: isLight ? "#eff6ff" : "#13254c", fontSize: 12 }}>
                   <span>↩ Replying to <strong>{replyTarget.sender}</strong>: {replyTarget.snippet}</span>
                   <button type="button" onClick={() => setReplyTarget(null)} style={{ background: "none", border: "none", cursor: "pointer", fontWeight: 800, color: "inherit" }}>✕</button>
                 </div>
               )}
+
               {queuedFiles.length > 0 && (
                 <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "8px 10px", borderRadius: 10, background: isLight ? "#eff6ff" : "#13254c", border: "1px solid #3b82f6", fontSize: 12 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
-                    <strong>📎 Selected Attachments ({queuedFiles.length}/5):</strong>
+                    <strong style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><AttachmentIcon size={14} /> Selected Attachments ({queuedFiles.length}/5):</strong>
                     <div style={{ display: "flex", gap: 6 }}>
                       {queuedFiles.length < 5 && (
                         <button type="button" onClick={() => fileInputRef.current?.click()} className="ds-btn" style={{ padding: "4px 8px", fontSize: 11 }}>
@@ -976,16 +988,16 @@ export default function DealRoomWorkspace() {
               {isRoomActive ? (
                 <form onSubmit={handleSendMessage} className="ds-composer">
                   <input ref={fileInputRef} type="file" multiple={true} onChange={handleFileUpload} style={{ display: "none" }} />
-                                  <button
+                  <button
                     type="button"
                     disabled={uploadingFile || queuedFiles.length >= 5}
                     onClick={() => fileInputRef.current?.click()}
                     className="ds-btn ds-attach-btn"
                     title={`Attach files (${queuedFiles.length}/5)`}
                     aria-label="Attach files"
-                    style={{ fontSize: 16, padding: "8px 12px" }}
+                    style={{ padding: "9px 12px" }}
                   >
-                    {uploadingFile ? "⏳" : "📎"}
+                    {uploadingFile ? "⏳" : <AttachmentIcon size={17} />}
                   </button>
                   <input
                     type="text"
@@ -1006,8 +1018,6 @@ export default function DealRoomWorkspace() {
             </div>
           )}
         </div>
-
-        {/* === SECTION: INVITE MODAL, SUPPORT TICKET MODAL & SOLVED POPUP === */}
         {inviteModalOpen && (
           <div onClick={() => setInviteModalOpen(false)} style={{ position: "fixed", inset: 0, background: "rgba(2, 6, 23, 0.78)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}>
             <div onClick={(e) => e.stopPropagation()} className="ds-card" style={{ width: "100%", maxWidth: 420 }}>
@@ -1047,7 +1057,8 @@ export default function DealRoomWorkspace() {
             </div>
           </div>
         )}
-               {solvedPopupText && (
+
+        {solvedPopupText && (
           <div onClick={() => setSolvedPopupText("")} style={{ position: "fixed", inset: 0, background: "rgba(2, 6, 23, 0.78)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 10000, padding: 16 }}>
             <div onClick={(e) => e.stopPropagation()} className="ds-card" style={{ width: "100%", maxWidth: 390, textAlign: "center", padding: 26 }}>
               <div style={{ fontSize: 32, marginBottom: 8 }}>✅</div>
