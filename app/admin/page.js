@@ -558,3 +558,74 @@ export default function AdminDashboard() {
     </>
   );
 }
+        {storedBackupsOpen && (
+          <div onClick={() => setStoredBackupsOpen(false)} style={{ position: "fixed", inset: 0, background: "rgba(2, 6, 23, 0.78)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 10000, padding: 16 }}>
+            <div onClick={(e) => e.stopPropagation()} className="ad-card" style={{ width: "100%", maxWidth: 560, maxHeight: "85dvh", display: "flex", flexDirection: "column", gap: 12, padding: 22 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <h3 style={{ fontSize: 18, fontWeight: 800 }}>🗂️ Stored Room Backups (By Room ID)</h3>
+                <button type="button" onClick={() => setStoredBackupsOpen(false)} className="ad-btn">✕ Close</button>
+              </div>
+
+              <input
+                type="text"
+                value={backupSearchId}
+                onChange={(e) => setBackupSearchId(e.target.value)}
+                placeholder="Search by Room ID (e.g., DS-1001) or Project Name..."
+                className="ad-input"
+              />
+
+              <div style={{ overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, paddingRight: 2 }}>
+                {storedBackups
+                  .filter((b) => {
+                    if (!backupSearchId.trim()) return true;
+                    const q = backupSearchId.trim().toLowerCase();
+                    return (
+                      String(b.room_id || "").toLowerCase().includes(q) ||
+                      String(b.project_name || "").toLowerCase().includes(q)
+                    );
+                  })
+                  .map((b) => (
+                    <div
+                      key={b.rowId}
+                      style={{
+                        padding: "11px 13px",
+                        borderRadius: 11,
+                        border: `1px solid ${isLight ? "#cbd5e1" : "#23386b"}`,
+                        background: isLight ? "#f8fafc" : "#081024",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 10,
+                        flexWrap: "wrap"
+                      }}
+                    >
+                      <div style={{ fontSize: 12.5, lineHeight: 1.45 }}>
+                        <div style={{ fontWeight: 800 }}>{b.room_id} — {b.project_name}</div>
+                        <div style={{ fontSize: 11, opacity: 0.8 }}>
+                          Closed: {formatDateTime(b.closed_at)} • {b.message_count || 0} messages
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const blob = new Blob([b.transcript_text || ""], { type: "text/plain;charset=utf-8" });
+                          const a = document.createElement("a");
+                          a.href = URL.createObjectURL(blob);
+                          a.download = `${b.room_id}_Backup.txt`;
+                          a.click();
+                        }}
+                        className="ad-btn ad-btn-primary"
+                      >
+                        📥 Download {b.room_id}
+                      </button>
+                    </div>
+                  ))}
+                {storedBackups.length === 0 && (
+                  <div style={{ fontSize: 13, opacity: 0.75, padding: "12px 0" }}>
+                    No closed room backups stored yet. Closing any room via &ldquo;🔒 Close Room&rdquo; will save its backup here automatically.
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
