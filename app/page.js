@@ -80,10 +80,10 @@ export default function DealRoomWorkspace() {
   const [loginInput, setLoginInput] = useState("");
   const [loginError, setLoginError] = useState("");
   const [isAdminUser, setIsAdminUser] = useState(false);
-
   const [myDeals, setMyDeals] = useState([]);
   const [activeDeal, setActiveDeal] = useState(null);
-  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [roomsDrawerOpen, setRoomsDrawerOpen] = useState(false);
+  const [linkCopiedFlag, setLinkCopiedFlag] = useState(false);
   const [messages, setMessages] = useState([]);
   const [loadingDeals, setLoadingDeals] = useState(true);
   const [loadingChat, setLoadingChat] = useState(false);
@@ -143,9 +143,9 @@ export default function DealRoomWorkspace() {
       if (obs && obs.length > 0) adminFlag = true;
     }
     setIsAdminUser(adminFlag);
-
     const { data: dealsData } = await supabase.from("deals").select("*").order("created_at", { ascending: false });
     const accessible = (dealsData || []).filter((d) => {
+      if (String(d.status || "active").trim().toLowerCase() === "closed") return false;
       if (adminFlag) return true;
       const pA = String(d.customer_email || "").trim().toLowerCase();
       const pB = String(d.party_b_email || "").trim().toLowerCase();
@@ -153,7 +153,6 @@ export default function DealRoomWorkspace() {
       const parts = Array.isArray(d.participants) ? d.participants.map((p) => String(p.email || "").toLowerCase()) : [];
       return pA === cleanEmail || pB === cleanEmail || allowed.includes(cleanEmail) || parts.includes(cleanEmail);
     });
-
     setMyDeals(accessible);
     setLoadingDeals(false);
 
@@ -182,12 +181,10 @@ export default function DealRoomWorkspace() {
     setActiveDeal(null);
     setMessages([]);
   };
-
   const selectAndLoadRoom = async (dealObj) => {
     setActiveDeal(dealObj);
-    setMobileDrawerOpen(false);
+    setRoomsDrawerOpen(false);
     setLoadingChat(true);
-
     const { data: msgs } = await supabase
       .from("messages")
       .select("*")
@@ -360,10 +357,10 @@ export default function DealRoomWorkspace() {
           : `🤝 ${name} (${role}) has requested to close this Deal Room. Waiting for the counterparty to confirm.`
       }
     ]);
-
     if (willBothConfirm) {
       await supabase.from("deals").update({ status: "closed" }).eq("id", activeDeal.id);
       setActiveDeal({ ...activeDeal, status: "closed" });
+      setMyDeals((prev) => prev.filter((item) => item.id !== activeDeal.id));
     }
   };
 
@@ -559,18 +556,37 @@ export default function DealRoomWorkspace() {
     setTicketModalOpen(false);
     setSubmittingTicket(false);
   };
-
-  const handleShareRoomLink = async () => {
-    if (!activeDeal) return;
+  const getRoomShareDetails = () => {
+    if (!activeDeal) return { url: "", title: "", text: "" };
     const url = `${window.location.origin}/?room=${activeDeal.id}`;
+    const title = `Urjitam Deal Shield — ${getRoomTitle(activeDeal)}`;
+    const text = `Join our protected Deal Room "${getRoomTitle(activeDeal)}" (Room ID: ${activeDeal.id}) on Urjitam Deal Shield:\n${url}`;
+    return { url, title, text };
+  };
+
+  const handleCopyRoomLink = async () => {
+    const { url } = getRoomShareDetails();
+    if (!url) return;
     if (navigator.clipboard) {
       await navigator.clipboard.writeText(url);
-      alert("Deal Room link copied to clipboard:\n" + url);
+      setLinkCopiedFlag(true);
+      setTimeout(() => setLinkCopiedFlag(false), 2500);
     } else {
       window.prompt("Copy this Deal Room link:", url);
     }
   };
 
+  const handleNativeShare = async () => {
+    const { url, title, text } = getRoomShareDetails();
+    if (!url) return;
+    if (typeof navigator !== "undefined" && navigator.share) {
+      try {
+        await navigator.share({ title, text, url });
+      } catch {}
+    } else {
+      await handleCopyRoomLink();
+    }
+  };
   const handleDownloadChatup = () => {
     if (!activeDeal) return;
     const stamp = formatDateTime(new Date().toISOString());
