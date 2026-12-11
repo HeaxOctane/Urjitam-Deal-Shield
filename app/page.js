@@ -87,8 +87,8 @@ export default function DealRoomWorkspace() {
   const [ticketPhone, setTicketPhone] = useState("");
   const [ticketQuery, setTicketQuery] = useState("");
   const [submittingTicket, setSubmittingTicket] = useState(false);
-
   const [solvedPopupText, setSolvedPopupText] = useState("");
+  const [backupConfirmOpen, setBackupConfirmOpen] = useState(false);
   const [showInviteBanner, setShowInviteBanner] = useState(false);
 
   const chatBottomRef = useRef(null);
@@ -717,7 +717,7 @@ export default function DealRoomWorkspace() {
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
             <a href="/new" className="ds-btn-header">+ New Deal</a>
-            {isAdminUser && <a href="/admin" className="ds-btn-header">👑 Admin</a>}
+            {isAdminUser && <a href="/admin" className="ds-btn-header">🛡️ Admin</a>}
             <a href="/terms" target="_blank" rel="noreferrer" className="ds-btn-header">📜 T&amp;C</a>
             <button type="button" onClick={() => toggleTheme(isLight ? "dark" : "light")} className="ds-btn-header">
               {isLight ? "🌙" : "☀️"}
@@ -811,7 +811,7 @@ export default function DealRoomWorkspace() {
                     <button type="button" onClick={() => setInviteModalOpen(true)} className="ds-btn">+ Invite</button>
                   )}
                   <button type="button" onClick={() => setTicketModalOpen(true)} className="ds-btn">🎫 Ticket</button>
-                  <button type="button" onClick={handleDownloadChatup} className="ds-btn">🔒 Chatup</button>
+                  <button type="button" onClick={() => setBackupConfirmOpen(true)} className="ds-btn">📥 Backup</button>
                   {isRoomActive && (currentUserInfo.role === "Party A" || currentUserInfo.role === "Party B") && (
                     <button type="button" onClick={handleRequestOrConfirmClose} className="ds-btn" style={{ borderColor: "#f59e0b", color: "#f59e0b" }}>
                       {closeAgreement.pAConfirmed || closeAgreement.pBConfirmed ? "🤝 Confirm Close" : "🔒 Close Deal"}
@@ -995,7 +995,7 @@ export default function DealRoomWorkspace() {
             </div>
           </div>
         )}
-        {solvedPopupText && (
+               {solvedPopupText && (
           <div onClick={() => setSolvedPopupText("")} style={{ position: "fixed", inset: 0, background: "rgba(2, 6, 23, 0.78)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 10000, padding: 16 }}>
             <div onClick={(e) => e.stopPropagation()} className="ds-card" style={{ width: "100%", maxWidth: 390, textAlign: "center", padding: 26 }}>
               <div style={{ fontSize: 32, marginBottom: 8 }}>✅</div>
@@ -1007,7 +1007,29 @@ export default function DealRoomWorkspace() {
             </div>
           </div>
         )}
-      </div>
-    </>
-  );
-}
+
+        {backupConfirmOpen && activeDeal && (
+          <div onClick={() => setBackupConfirmOpen(false)} style={{ position: "fixed", inset: 0, background: "rgba(2, 6, 23, 0.78)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 10000, padding: 16 }}>
+            <div onClick={(e) => e.stopPropagation()} className="ds-card" style={{ width: "100%", maxWidth: 410, padding: 24 }}>
+              <h3 style={{ fontSize: 18, fontWeight: 800, marginBottom: 8 }}>🛡️ Backup</h3>
+              <p style={{ fontSize: 13.5, lineHeight: 1.55, marginBottom: 18 }}>
+                Are you sure you want to download the chat backup for <strong>{getRoomTitle(activeDeal)}</strong> ({activeDeal.id})?
+              </p>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                <button type="button" onClick={() => setBackupConfirmOpen(false)} className="ds-btn">
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBackupConfirmOpen(false);
+                    handleDownloadChatup();
+                  }}
+                  className="ds-btn ds-btn-primary"
+                >
+                  Confirm &amp; Download
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
