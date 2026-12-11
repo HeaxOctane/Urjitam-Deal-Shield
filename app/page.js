@@ -71,9 +71,9 @@ export default function DealRoomWorkspace() {
   const [messages, setMessages] = useState([]);
   const [loadingDeals, setLoadingDeals] = useState(true);
   const [loadingChat, setLoadingChat] = useState(false);
-
   const [msgText, setMsgText] = useState("");
   const [replyTarget, setReplyTarget] = useState(null);
+  const [queuedFiles, setQueuedFiles] = useState([]);
   const [uploadingFile, setUploadingFile] = useState(false);
   const [sendingMsg, setSendingMsg] = useState(false);
 
@@ -445,9 +445,11 @@ export default function DealRoomWorkspace() {
     setReplyTarget(null);
     setSendingMsg(false);
   };
-  const handleFileUpload = async (e) => {
-    const selectedFiles = Array.from(e.target.files || []);
-    if (selectedFiles.length === 0 || !activeDeal) return;
+  const handleFileUpload = (e) => {
+    const picked = Array.from(e.target.files || []);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    if (picked.length === 0 || !activeDeal) return;
+
     if ((activeDeal.status || "active") !== "active") {
       alert("Cannot upload files to a closed Deal Room.");
       return;
@@ -459,17 +461,22 @@ export default function DealRoomWorkspace() {
       return;
     }
 
-    if (selectedFiles.length > 5) {
+    const combined = [...queuedFiles, ...picked];
+    if (combined.length > 5) {
       alert("You can share up to 5 attachments at a time.");
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      setQueuedFiles(combined.slice(0, 5));
       return;
     }
+    setQueuedFiles(combined);
+  };
 
+  const handleSendQueuedFiles = async () => {
+    if (queuedFiles.length === 0 || !activeDeal || uploadingFile) return;
     setUploadingFile(true);
     const { role, name } = getCurrentUserRoleInfo(activeDeal);
 
-    for (let i = 0; i < selectedFiles.length; i++) {
-      const file = selectedFiles[i];
+    for (let i = 0; i < queuedFiles.length; i++) {
+      const file = queuedFiles[i];
       const safeName = `${Date.now()}_${i}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
       const filePath = `${activeDeal.id}/${safeName}`;
 
@@ -493,8 +500,8 @@ export default function DealRoomWorkspace() {
       });
     }
 
+    setQueuedFiles([]);
     setUploadingFile(false);
-    if (fileInputRef.current) fileInputRef.current.value = "";
   };
   const handleTogglePin = async (msgObj, currentlyPinned) => {
     if (!activeDeal) return;
@@ -935,12 +942,42 @@ export default function DealRoomWorkspace() {
                   <button type="button" onClick={() => setReplyTarget(null)} style={{ background: "none", border: "none", cursor: "pointer", fontWeight: 800, color: "inherit" }}>✕</button>
                 </div>
               )}
+              {queuedFiles.length > 0 && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "8px 10px", borderRadius: 10, background: isLight ? "#eff6ff" : "#13254c", border: "1px solid #3b82f6", fontSize: 12 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+                    <strong>📎 Selected Attachments ({queuedFiles.length}/5):</strong>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      {queuedFiles.length < 5 && (
+                        <button type="button" onClick={() => fileInputRef.current?.click()} className="ds-btn" style={{ padding: "4px 8px", fontSize: 11 }}>
+                          + Add More
+                        </button>
+                      )}
+                      <button type="button" disabled={uploadingFile} onClick={handleSendQueuedFiles} className="ds-btn ds-btn-primary" style={{ padding: "4px 10px", fontSize: 11 }}>
+                        {uploadingFile ? "Uploading..." : `Send ${queuedFiles.length} File${queuedFiles.length > 1 ? "s" : ""} →`}
+                      </button>
+                      <button type="button" disabled={uploadingFile} onClick={() => setQueuedFiles([])} className="ds-btn" style={{ padding: "4px 8px", fontSize: 11 }}>
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {queuedFiles.map((f, idx) => (
+                      <span key={`${f.name}_${idx}`} style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "3px 8px", borderRadius: 6, background: isLight ? "#ffffff" : "#081024", border: `1px solid ${isLight ? "#cbd5e1" : "#2c447a"}`, fontSize: 11 }}>
+                        {f.name}
+                        <button type="button" onClick={() => setQueuedFiles((prev) => prev.filter((_, i) => i !== idx))} style={{ background: "none", border: "none", color: "#ef4444", fontWeight: 800, cursor: "pointer" }}>
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {isRoomActive ? (
                 <form onSubmit={handleSendMessage} className="ds-composer">
-                  <input ref={fileInputRef} type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip" onChange={handleFileUpload} style={{ display: "none" }} />
-                  <button type="button" disabled={uploadingFile} onClick={() => fileInputRef.current?.click()} className="ds-btn ds-attach-btn">
-                    {uploadingFile ? "Uploading..." : "📎 Media / File"}
+                  <input ref={fileInputRef} type="file" multiple={true} onChange={handleFileUpload} style={{ display: "none" }} />
+                  <button type="button" disabled={uploadingFile || queuedFiles.length >= 5} onClick={() => fileInputRef.current?.click()} className="ds-btn ds-attach-btn">
+                    {uploadingFile ? "Uploading..." : `📎 Media / File (${queuedFiles.length}/5)`}
                   </button>
                   <input
                     type="text"
