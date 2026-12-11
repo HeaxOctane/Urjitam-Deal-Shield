@@ -97,22 +97,57 @@ export default function AdminDashboard() {
     setRoomMessages(data || []);
   };
   // === SECTION: ADMIN ACTIONS, STATUS CONTROL & AUDIT EXPORT ===
-  const handleStatusChange = async (dealId, newStatus) => {
+    const handleStatusChange = async (dealId, newStatus) => {
+    const targetDeal = deals.find((d) => d.id === dealId) || selectedDeal;
     await supabase.from("deals").update({ status: newStatus }).eq("id", dealId);
-    await supabase.from("messages").insert({
-      deal_id: dealId,
-      sender_role: "System",
-      sender_name: "Urjitam Deal Shield Admin",
-      sender_email: adminEmail,
-      content: `🛡️ Admin updated Deal Room status to: ${newStatus.toUpperCase()}.`
-    });
+
+    const inserts = [
+      {
+        deal_id: dealId,
+        sender_role: "System",
+        sender_name: "Urjitam Deal Shield Admin",
+        sender_email: adminEmail,
+        content: `🛡️ Admin updated Deal Room status to: ${newStatus.toUpperCase()}.`
+      }
+    ];
+
+    if (newStatus === "closed" && targetDeal) {
+      const { data: latestMsgs } = await supabase
+        .from("messages")
+        .select("*")
+        .eq("deal_id", dealId)
+        .order("created_at", { ascending: true });
+
+      const backupSnapshot = {
+        deal_id: dealId,
+        project_name: targetDeal.project_name || dealId,
+        closed_by: adminEmail,
+        closed_at: new Date().toISOString(),
+        party_a: { name: targetDeal.customer_name, email: targetDeal.customer_email, phone: targetDeal.customer_phone || "" },
+        party_b: { name: targetDeal.party_b_name, email: targetDeal.party_b_email, phone: targetDeal.party_b_phone || "" },
+        messages: (latestMsgs || roomMessages).filter((m) => !String(m.content || "").startsWith("[AUTO_CLOSE_BACKUP]"))
+      };
+
+      inserts.push({
+        deal_id: dealId,
+        sender_role: "AdminBackup",
+        sender_name: "Urjitam Deal Shield Backup",
+        sender_email: adminEmail,
+        content: `[AUTO_CLOSE_BACKUP]${JSON.stringify(backupSnapshot)}`
+      });
+    }
+
+    await supabase.from("messages").insert(inserts);
+
     const updatedDeals = deals.map((d) => (d.id === dealId ? { ...d, status: newStatus } : d));
     setDeals(updatedDeals);
     if (selectedDeal?.id === dealId) {
-      setSelectedDeal({ ...selectedDeal, status: newStatus });
-      loadDealMessages({ ...selectedDeal, status: newStatus });
+      const nextDeal = { ...selectedDeal, status: newStatus };
+      setSelectedDeal(nextDeal);
+      loadDealMessages(nextDeal);
     }
   };
+
 
   const handleMarkTicketSolved = async (dealId) => {
     await supabase.from("messages").insert([
@@ -217,7 +252,7 @@ export default function AdminDashboard() {
         <div style={{ minHeight: "100dvh", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
           <div className="ad-card" style={{ width: "100%", maxWidth: 420, padding: 24 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-              <span style={{ fontSize: 11, fontWeight: 800, color: "#3b82f6" }}>👑 URJITAM ADMIN GATEWAY</span>
+              <span style={{ fontSize: 11, fontWeight: 800, color: "#3b82f6" }}>🛡️ URJITAM ADMIN GATEWAY</span>
               <button type="button" onClick={() => toggleTheme(isLight ? "dark" : "light")} className="ad-btn">
                 {isLight ? "🌙 Dark" : "☀️ Light"}
               </button>
@@ -280,7 +315,7 @@ export default function AdminDashboard() {
               ☰ Deals ({filteredDeals.length})
             </button>
             <div>
-              <span className="ad-pill">👑 URJITAM DEAL SHIELD ADMIN</span>
+              <span className="ad-pill">🛡️ URJITAM DEAL SHIELD ADMIN</span>
               <h1 style={{ fontSize: 17, fontWeight: 800, marginTop: 4 }}>Deal Room Oversight &amp; Audit</h1>
             </div>
           </div>
@@ -389,8 +424,8 @@ export default function AdminDashboard() {
                   <button type="button" onClick={() => handleMarkTicketSolved(selectedDeal.id)} className="ad-btn">
                     ✅ Resolve Ticket
                   </button>
-                  <button type="button" onClick={() => handleDownloadAdminAudit(selectedDeal, roomMessages)} className="ad-btn ad-btn-primary">
-                    📥 Export Audit
+                            <button type="button" onClick={() => setBackupModalDeal(selectedDeal)} className="ad-btn ad-btn-primary">
+                    📥 Backup
                   </button>
                 </div>
               </div>
@@ -421,7 +456,6 @@ export default function AdminDashboard() {
                   </div>
                 ))}
               </div>
-
               <form onSubmit={handleSendAdminMessage} style={{ display: "flex", gap: 8, paddingTop: 8, borderTop: `1px solid ${isLight ? "#e2e8f0" : "#23386b"}` }}>
                 <input
                   type="text"
@@ -435,6 +469,33 @@ export default function AdminDashboard() {
             </div>
           )}
         </div>
+
+        {backupModalDeal && (
+          <div onClick={() => setBackupModalDeal(null)} style={{ position: "fixed", inset: 0, background: "rgba(2, 6, 23, 0.78)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 10000, padding: 16 }}>
+            <div onClick={(e) => e.stopPropagation()} className="ad-card" style={{ width: "100%", maxWidth: 420, padding: 24 }}>
+              <h3 style={{ fontSize: 18, fontWeight: 800, marginBottom: 8 }}>🛡️ Backup</h3>
+              <p style={{ fontSize: 13.5, lineHeight: 1.55, marginBottom: 18 }}>
+                Are you sure you want to download the chat backup for <strong>{backupModalDeal.project_name || backupModalDeal.id}</strong> ({backupModalDeal.id})?
+              </p>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                <button type="button" onClick={() => setBackupModalDeal(null)} className="ad-btn">
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = backupModalDeal;
+                    setBackupModalDeal(null);
+                    handleDownloadAdminAudit(target, roomMessages);
+                  }}
+                  className="ad-btn ad-btn-primary"
+                >
+                  Confirm &amp; Download
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </>
   );
