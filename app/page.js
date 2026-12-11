@@ -1033,3 +1033,7 @@ export default function DealRoomWorkspace() {
             </div>
           </div>
         )}
+      </div>
+    </>
+  );
+}
