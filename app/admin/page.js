@@ -39,12 +39,9 @@ export default function AdminDashboard() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [loading, setLoading] = useState(true);
-  const [adminNote, setAdminNote] = useState("");
-  const [backupModalDeal, setBackupModalDeal] = useState(null);
   const [storedBackupsOpen, setStoredBackupsOpen] = useState(false);
   const [storedBackups, setStoredBackups] = useState([]);
   const [backupSearchId, setBackupSearchId] = useState("");
-  const [mobileListOpen, setMobileListOpen] = useState(false);
 
   useEffect(() => {
     const savedTheme = localStorage.getItem("ds_theme_mode");
