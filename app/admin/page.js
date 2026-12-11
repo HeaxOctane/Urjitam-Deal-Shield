@@ -280,7 +280,7 @@ export default function AdminDashboard() {
       content: adminNote.trim()
     });
     setAdminNote("");
-    loadDealMessages(selectedDeal);
+    loadDealMessages(selectedDeal, true);
   };
 
   const handleAdminFilePick = (e) => {
@@ -327,7 +327,7 @@ export default function AdminDashboard() {
 
     setAdminFiles([]);
     setUploadingAdminFile(false);
-    loadDealMessages(selectedDeal);
+    loadDealMessages(selectedDeal, true);
   };
 
   const handleDownloadAdminAudit = async (dealObj, msgList) => {
@@ -474,7 +474,9 @@ export default function AdminDashboard() {
               <h1 style={{ fontSize: 17, fontWeight: 800, marginTop: 4 }}>Deal Room Database &amp; Audit</h1>
             </div>
           </div>
+
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <a href="/admin" className="ad-btn-header">🛡️ Admin Console</a>
             <button
               type="button"
               onClick={() => setViewMode("banners")}
@@ -489,13 +491,10 @@ export default function AdminDashboard() {
             >
               💬 Chat Inspector
             </button>
-                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-            <a href="/admin" className="ad-btn-header">🛡️ Admin Console</a>
-            <button type="button" onClick={() => openStoredBackupsModal(selectedDeal?.id || "")} className="ad-btn-header">🗂️ Stored Backups</button>
+            <button type="button" onClick={() => openStoredBackupsModal(selectedDeal?.id || "")} className="ad-btn-header">🗄️ Stored Backups</button>
             <button type="button" onClick={fetchAllDeals} className="ad-btn-header">↻ Refresh</button>
             <a href="/" className="ad-btn-header">💬 Workspace</a>
             <a href="/new" className="ad-btn-header">+ New Deal</a>
-
             <button type="button" onClick={() => toggleTheme(isLight ? "dark" : "light")} className="ad-btn-header">
               {isLight ? "🌙" : "☀️"}
             </button>
@@ -749,59 +748,60 @@ export default function AdminDashboard() {
                     </div>
                   ))}
                 </div>
-                                  {adminFiles.length > 0 && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "8px 10px", borderRadius: 10, background: isLight ? "#eff6ff" : "#13254c", border: "1px solid #3b82f6", fontSize: 12 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
-                    <strong>📎 Selected Attachments ({adminFiles.length}/5):</strong>
-                    <div style={{ display: "flex", gap: 6 }}>
-                      {adminFiles.length < 5 && (
-                        <button type="button" onClick={() => adminFileInputRef.current?.click()} className="ad-btn" style={{ padding: "4px 8px", fontSize: 11 }}>
-                          + Add More
+
+                {adminFiles.length > 0 && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "8px 10px", borderRadius: 10, background: isLight ? "#eff6ff" : "#13254c", border: "1px solid #3b82f6", fontSize: 12 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+                      <strong>📎 Selected Attachments ({adminFiles.length}/5):</strong>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        {adminFiles.length < 5 && (
+                          <button type="button" onClick={() => adminFileInputRef.current?.click()} className="ad-btn" style={{ padding: "4px 8px", fontSize: 11 }}>
+                            + Add More
+                          </button>
+                        )}
+                        <button type="button" disabled={uploadingAdminFile} onClick={handleSendAdminFiles} className="ad-btn ad-btn-primary" style={{ padding: "4px 10px", fontSize: 11 }}>
+                          {uploadingAdminFile ? "Uploading..." : `Send ${adminFiles.length} File${adminFiles.length > 1 ? "s" : ""} →`}
                         </button>
-                      )}
-                      <button type="button" disabled={uploadingAdminFile} onClick={handleSendAdminFiles} className="ad-btn ad-btn-primary" style={{ padding: "4px 10px", fontSize: 11 }}>
-                        {uploadingAdminFile ? "Uploading..." : `Send ${adminFiles.length} File${adminFiles.length > 1 ? "s" : ""} →`}
-                      </button>
-                      <button type="button" disabled={uploadingAdminFile} onClick={() => setAdminFiles([])} className="ad-btn" style={{ padding: "4px 8px", fontSize: 11 }}>
-                        ✕
-                      </button>
+                        <button type="button" disabled={uploadingAdminFile} onClick={() => setAdminFiles([])} className="ad-btn" style={{ padding: "4px 8px", fontSize: 11 }}>
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                      {adminFiles.map((f, idx) => (
+                        <span key={`${f.name}_${idx}`} style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "3px 8px", borderRadius: 6, background: isLight ? "#ffffff" : "#081024", border: `1px solid ${isLight ? "#cbd5e1" : "#2c447a"}`, fontSize: 11 }}>
+                          {f.name}
+                          <button type="button" onClick={() => setAdminFiles((prev) => prev.filter((_, i) => i !== idx))} style={{ background: "none", border: "none", color: "#ef4444", fontWeight: 800, cursor: "pointer" }}>
+                            ×
+                          </button>
+                        </span>
+                      ))}
                     </div>
                   </div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                    {adminFiles.map((f, idx) => (
-                      <span key={`${f.name}_${idx}`} style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "3px 8px", borderRadius: 6, background: isLight ? "#ffffff" : "#081024", border: `1px solid ${isLight ? "#cbd5e1" : "#2c447a"}`, fontSize: 11 }}>
-                        {f.name}
-                        <button type="button" onClick={() => setAdminFiles((prev) => prev.filter((_, i) => i !== idx))} style={{ background: "none", border: "none", color: "#ef4444", fontWeight: 800, cursor: "pointer" }}>
-                          ×
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
+                )}
 
-              <form onSubmit={handleSendAdminMessage} style={{ display: "flex", gap: 8, paddingTop: 8, borderTop: `1px solid ${isLight ? "#e2e8f0" : "#23386b"}` }}>
-                <input ref={adminFileInputRef} type="file" multiple={true} onChange={handleAdminFilePick} style={{ display: "none" }} />
-                <button
-                  type="button"
-                  disabled={uploadingAdminFile || adminFiles.length >= 5}
-                  onClick={() => adminFileInputRef.current?.click()}
-                  className="ad-btn"
-                  title={`Attach files (${adminFiles.length}/5)`}
-                  aria-label="Attach files"
-                  style={{ fontSize: 16, padding: "7px 12px" }}
-                >
-                  {uploadingAdminFile ? "⏳" : "📎"}
-                </button>
-                <input
-                  type="text"
-                  value={adminNote}
-                  onChange={(e) => setAdminNote(e.target.value)}
-                  placeholder="Post an official Urjitam Admin message into this Deal Room..."
-                  className="ad-input"
-                />
-                <button type="submit" className="ad-btn ad-btn-primary">Send Admin Note →</button>
-              </form>
+                <form onSubmit={handleSendAdminMessage} style={{ display: "flex", gap: 8, paddingTop: 8, borderTop: `1px solid ${isLight ? "#e2e8f0" : "#23386b"}` }}>
+                  <input ref={adminFileInputRef} type="file" multiple={true} onChange={handleAdminFilePick} style={{ display: "none" }} />
+                  <button
+                    type="button"
+                    disabled={uploadingAdminFile || adminFiles.length >= 5}
+                    onClick={() => adminFileInputRef.current?.click()}
+                    className="ad-btn"
+                    title={`Attach files (${adminFiles.length}/5)`}
+                    aria-label="Attach files"
+                    style={{ fontSize: 16, padding: "7px 12px" }}
+                  >
+                    {uploadingAdminFile ? "⏳" : "📎"}
+                  </button>
+                  <input
+                    type="text"
+                    value={adminNote}
+                    onChange={(e) => setAdminNote(e.target.value)}
+                    placeholder="Post an official Urjitam Admin message into this Deal Room..."
+                    className="ad-input"
+                  />
+                  <button type="submit" className="ad-btn ad-btn-primary">Send Admin Note →</button>
+                </form>
               </div>
             )}
           </div>
