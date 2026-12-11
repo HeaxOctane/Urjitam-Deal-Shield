@@ -228,7 +228,7 @@ export default function NewDealForm() {
             <div className="nd-footer-bar">
               <span>🔒 256-Bit Encrypted Room</span>
               <span>💳 Secured via Razorpay</span>
-              </a>
+              </div>
             </div>
           </div>
         </div>
