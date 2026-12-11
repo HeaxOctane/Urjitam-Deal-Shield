@@ -1,7 +1,14 @@
-// === SECTION: ROOT LAYOUT, PROFESSIONAL FONTS & COPY GUARD ===
+import "./globals.css";
+
 export const metadata = {
-  title: "Urjitam Deal Shield | Secure Project Room",
-  description: "Transparency. Accountability. Better Deal Coordination by Urjitam Group."
+  title: "Urjitam Deal Shield | Protected B2B Deal Rooms",
+  description: "Encrypted, timestamped deal rooms with verified party records and audit transcripts."
+};
+
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1
 };
 
 export default function RootLayout({ children }) {
@@ -15,23 +22,7 @@ export default function RootLayout({ children }) {
           rel="stylesheet"
         />
       </head>
-      <body style={{ margin: 0, fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif", userSelect: "none", WebkitUserSelect: "none" }}>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-              document.addEventListener('contextmenu', function(e) { e.preventDefault(); });
-              document.addEventListener('keydown', function(e) {
-                if (
-                  e.key === 'F12' ||
-                  (e.ctrlKey && e.shiftKey && ['I','J','C','K'].includes(e.key.toUpperCase())) ||
-                  (e.ctrlKey && ['U','S'].includes(e.key.toUpperCase()))
-                ) {
-                  e.preventDefault();
-                }
-              });
-            `
-          }}
-        />
+      <body style={{ margin: 0, padding: 0, WebkitFontSmoothing: "antialiased" }}>
         {children}
       </body>
     </html>
