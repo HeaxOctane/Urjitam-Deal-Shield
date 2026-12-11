@@ -224,15 +224,13 @@ export default function NewDealForm() {
                     : `Proceed to Pay ${budgetNum > 0 ? `₹${calculatedFee.toLocaleString("en-IN")}` : ""} →`)}
               </button>
             </form>
-
             <div className="nd-footer-bar">
               <span>🔒 256-Bit Encrypted Room</span>
               <span>💳 Secured via Razorpay</span>
-              </div>
             </div>
           </div>
         </div>
-      </div>
     </>
   );
 }
+
