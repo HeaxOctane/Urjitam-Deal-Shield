@@ -353,52 +353,60 @@ export default function DealRoomWorkspace() {
       setActiveDeal({ ...activeDeal, status: "closed" });
     }
   };
-
   const handleInviteMember = async (e) => {
     e.preventDefault();
     if (!activeDeal || !inviteName.trim() || !inviteEmail.trim()) return;
-l(cleanEmail)) {
-alert("Please enter an authentic, valid email address to invite a party member.");
-return;
-}
-const { role } = getCurrentUserRoleInfo(activeDeal);
-if (role !== "Party A" && role !== "Party B" && !isAdminUser) {
-alert("Only Party A, Party B, or Urjitam Admin can invite additional party members.");
-return;
-}
-setInvitingMember(true);
-const existing = Array.isArray(activeDeal.participants) ? activeDeal.participants : [];
-if (
-String(activeDeal.customer_email || "").toLowerCase() === cleanEmail ||
-String(activeDeal.party_b_email || "").toLowerCase() === cleanEmail ||
-existing.some((p) => String(p.email || "").toLowerCase() === cleanEmail)
-) {
-alert("This email ID is already added to this Deal Room.");
-setInvitingMember(false);
-return;
-}
-const updatedParts = [...existing, { name: cleanName, email: cleanEmail, role: "Member", addedBy: role }];
-const existingAllowed = Array.isArray(activeDeal.allowed_emails) ? activeDeal.allowed_emails : [];
-const updatedAllowed = existingAllowed.includes(cleanEmail) ? existingAllowed : [...existingAllowed, cleanEmail];
-const { error } = await supabase
-.from("deals")
-.update({ participants: updatedParts, allowed_emails: updatedAllowed })
-.eq("id", activeDeal.id);
-if (!error) {
-await supabase.from("messages").insert({
-deal_id: activeDeal.id,
-sender_role: "System",
-sender_name: "Urjitam Deal Shield Team",
-sender_email: userEmail,
-content: 👥 ${cleanName} (${cleanEmail}) has been invited to the Deal Room by ${role}.
-});
-setActiveDeal({ ...activeDeal, participants: updatedParts, allowed_emails: updatedAllowed });
-setInviteName("");
-setInviteEmail("");
-setInviteModalOpen(false);
-}
-setInvitingMember(false);
-};
+    const cleanEmail = inviteEmail.trim().toLowerCase();
+    const cleanName = inviteName.trim();
+
+    if (!isAuthenticEmail(cleanEmail)) {
+      alert("Please enter an authentic, valid email address to invite a party member.");
+      return;
+    }
+
+    const { role } = getCurrentUserRoleInfo(activeDeal);
+    if (role !== "Party A" && role !== "Party B" && !isAdminUser) {
+      alert("Only Party A, Party B, or Urjitam Admin can invite additional party members.");
+      return;
+    }
+
+    setInvitingMember(true);
+    const existing = Array.isArray(activeDeal.participants) ? activeDeal.participants : [];
+    if (
+      String(activeDeal.customer_email || "").toLowerCase() === cleanEmail ||
+      String(activeDeal.party_b_email || "").toLowerCase() === cleanEmail ||
+      existing.some((p) => String(p.email || "").toLowerCase() === cleanEmail)
+    ) {
+      alert("This email ID is already added to this Deal Room.");
+      setInvitingMember(false);
+      return;
+    }
+
+    const updatedParts = [...existing, { name: cleanName, email: cleanEmail, role: "Member", addedBy: role }];
+    const existingAllowed = Array.isArray(activeDeal.allowed_emails) ? activeDeal.allowed_emails : [];
+    const updatedAllowed = existingAllowed.includes(cleanEmail) ? existingAllowed : [...existingAllowed, cleanEmail];
+
+    const { error } = await supabase
+      .from("deals")
+      .update({ participants: updatedParts, allowed_emails: updatedAllowed })
+      .eq("id", activeDeal.id);
+
+    if (!error) {
+      await supabase.from("messages").insert({
+        deal_id: activeDeal.id,
+        sender_role: "System",
+        sender_name: "Urjitam Deal Shield Team",
+        sender_email: userEmail,
+        content: `👥 ${cleanName} (${cleanEmail}) has been invited to the Deal Room by ${role}.`
+      });
+      setActiveDeal({ ...activeDeal, participants: updatedParts, allowed_emails: updatedAllowed });
+      setInviteName("");
+      setInviteEmail("");
+      setInviteModalOpen(false);
+    }
+    setInvitingMember(false);
+  };
+
   // === SECTION: MESSAGING, PINNING, MEDIA UPLOAD, SUPPORT TICKETS & CHATUP ===
   const handleSendMessage = async (e) => {
     e.preventDefault();
@@ -997,11 +1005,7 @@ setInvitingMember(false);
 {solvedPopupText}
 <button type="button" onClick={() => setSolvedPopupText("")} className="ds-btn ds-btn-primary" style={{ justifyContent: "center", width: "100%" }}>
 OK, Got It
-
-
-
 )}
-
 </>
 );
 }
