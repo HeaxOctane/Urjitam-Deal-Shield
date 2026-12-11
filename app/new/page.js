@@ -2,26 +2,9 @@
 "use client";
 import { useEffect, useState } from "react";
 
-const PRICING_TIERS = [
-  { range: "Up to ₹350", fee: "₹49" },
-  { range: "₹351 – ₹750", fee: "₹99" },
-  { range: "₹751 – ₹1,500", fee: "₹125" },
-  { range: "₹1,501 – ₹5,000", fee: "₹750" },
-  { range: "₹5,001 – ₹8,500", fee: "₹1,000" },
-  { range: "₹8,501 – ₹15,000", fee: "₹1,250" },
-  { range: "₹15,001 – ₹45,000", fee: "₹3,500" },
-  { range: "₹45,001 – ₹65,000", fee: "₹5,000" },
-  { range: "₹65,001 – ₹1,00,000", fee: "₹7,500" },
-  { range: "₹1,00,001 – ₹1,50,000", fee: "₹8,500" },
-  { range: "₹1,50,001 – ₹1,75,000", fee: "₹9,500" },
-  { range: "₹1,75,001 – ₹2,00,000", fee: "₹10,000" },
-  { range: "Above ₹2,00,000", fee: "5% of Deal Value" }
-];
-
 export default function NewDealForm() {
   const [theme, setTheme] = useState("light");
   const [loading, setLoading] = useState(false);
-  const [showSlabs, setShowSlabs] = useState(true);
   const [form, setForm] = useState({
     custName: "", custEmail: "", custPhone: "", custOrg: "", custCity: "",
     partyBName: "", partyBEmail: "", partyBPhone: "", partyBOrg: "", partyBCity: "",
@@ -40,33 +23,33 @@ export default function NewDealForm() {
 
   const isLight = theme === "light";
 
-  // === SECTION: PROMO CODE & FEE TIER CALCULATION ===
+  // === SECTION: PROMO CODE & LIVE FEE CALCULATION ===
   const normalizedPromo = form.promoCode.trim().toUpperCase();
   const isDowntownPromo = normalizedPromo === "DOWNTOWN";
   const isOneRupeePromo = normalizedPromo === "CHAVANNI";
 
   const budgetNum = Number(form.budget) || 0;
   let calculatedFee = 0;
-  let activeTierIndex = -1;
 
   if (budgetNum > 0) {
-    if (budgetNum <= 350) { calculatedFee = 49; activeTierIndex = 0; }
-    else if (budgetNum <= 750) { calculatedFee = 99; activeTierIndex = 1; }
-    else if (budgetNum <= 1500) { calculatedFee = 125; activeTierIndex = 2; }
-    else if (budgetNum <= 5000) { calculatedFee = 750; activeTierIndex = 3; }
-    else if (budgetNum <= 8500) { calculatedFee = 1000; activeTierIndex = 4; }
-    else if (budgetNum <= 15000) { calculatedFee = 1250; activeTierIndex = 5; }
-    else if (budgetNum <= 45000) { calculatedFee = 3500; activeTierIndex = 6; }
-    else if (budgetNum <= 65000) { calculatedFee = 5000; activeTierIndex = 7; }
-    else if (budgetNum <= 100000) { calculatedFee = 7500; activeTierIndex = 8; }
-    else if (budgetNum <= 150000) { calculatedFee = 8500; activeTierIndex = 9; }
-    else if (budgetNum <= 175000) { calculatedFee = 9500; activeTierIndex = 10; }
-    else if (budgetNum <= 200000) { calculatedFee = 10000; activeTierIndex = 11; }
-    else { calculatedFee = Math.round(budgetNum * 0.05); activeTierIndex = 12; }
+    if (budgetNum <= 350) calculatedFee = 49;
+    else if (budgetNum <= 750) calculatedFee = 99;
+    else if (budgetNum <= 1500) calculatedFee = 125;
+    else if (budgetNum <= 5000) calculatedFee = 750;
+    else if (budgetNum <= 8500) calculatedFee = 1000;
+    else if (budgetNum <= 15000) calculatedFee = 1250;
+    else if (budgetNum <= 45000) calculatedFee = 3500;
+    else if (budgetNum <= 65000) calculatedFee = 5000;
+    else if (budgetNum <= 100000) calculatedFee = 7500;
+    else if (budgetNum <= 150000) calculatedFee = 8500;
+    else if (budgetNum <= 175000) calculatedFee = 9500;
+    else if (budgetNum <= 200000) calculatedFee = 10000;
+    else calculatedFee = Math.round(budgetNum * 0.05);
 
     if (isDowntownPromo) calculatedFee = 0;
     else if (isOneRupeePromo) calculatedFee = 1;
   }
+
   // === SECTION: INSTANT RAZORPAY & ROOM CREATION HANDLER ===
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -124,12 +107,6 @@ export default function NewDealForm() {
     .nd-input { width: 100%; background: ${isLight ? "#ffffff" : "#081024"}; border: 1.5px solid ${isLight ? "#cbd5e1" : "#2c447a"}; color: ${isLight ? "#0f172a" : "#f8fafc"}; padding: 11px 13px; border-radius: 10px; font-size: 14px; outline: none; margin-bottom: 10px; }
     .nd-input:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2); }
     .nd-input::placeholder { color: ${isLight ? "#94a3b8" : "#64748b"}; }
-    .nd-pricing-wrap { margin-top: 12px; border-radius: 11px; border: 1px solid ${isLight ? "#cbd8f5" : "#23386b"}; background: ${isLight ? "#ffffff" : "#081024"}; overflow: hidden; }
-    .nd-pricing-toggle { width: 100%; padding: 10px 13px; background: ${isLight ? "#eff6ff" : "#111f42"}; border: none; color: ${isLight ? "#1e3a8a" : "#93c5fd"}; font-size: 12.5px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
-    .nd-pricing-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: ${isLight ? "#e2e8f0" : "#1e305e"}; border-top: 1px solid ${isLight ? "#e2e8f0" : "#1e305e"}; }
-    @media (max-width: 480px) { .nd-pricing-grid { grid-template-columns: 1fr; } }
-    .nd-tier-row { padding: 8px 12px; background: ${isLight ? "#ffffff" : "#081024"}; display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
-    .nd-tier-active { background: ${isLight ? "#dbeafe" : "#17326b"}; font-weight: 700; color: ${isLight ? "#1d4ed8" : "#93c5fd"}; }
     .nd-fee-box { padding: 14px 16px; border-radius: 12px; margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .nd-fee-blue { background: ${isLight ? "#eff6ff" : "#13254c"}; border: 1.5px solid #3b82f6; color: ${isLight ? "#1e3a8a" : "#bfdbfe"}; }
     .nd-fee-promo { background: ${isLight ? "#ecfdf5" : "#0d2e26"}; border: 1.5px solid #10b981; color: ${isLight ? "#065f46" : "#a7f3d0"}; }
@@ -200,34 +177,12 @@ export default function NewDealForm() {
               <div className="nd-section">
                 <h4 className="nd-section-head">
                   <span className="nd-step-num">3</span>
-                  <span>Project &amp; One-Time Protection Fee</span>
+                  <span>Project &amp; Protection Fee</span>
                 </h4>
                 <input required placeholder="Project Name / Scope" className="nd-input" onChange={(e) => update("projectName", e.target.value)} />
                 <div className="nd-grid-2">
                   <input required type="number" min="1" placeholder="Project Budget (in ₹)" className="nd-input" style={{ marginBottom: 0 }} onChange={(e) => update("budget", e.target.value)} />
                   <input placeholder="Promo Code (Optional)" className="nd-input" style={{ marginBottom: 0, textTransform: "uppercase" }} value={form.promoCode} onChange={(e) => update("promoCode", e.target.value)} />
-                </div>
-
-                <div className="nd-pricing-wrap">
-                  <button type="button" onClick={() => setShowSlabs(!showSlabs)} className="nd-pricing-toggle">
-                    <span>📊 Deal Shield One-Time Protection Fee Slabs</span>
-                    <span>{showSlabs ? "Hide ▲" : "View Rates ▼"}</span>
-                  </button>
-                  {showSlabs && (
-                    <>
-                      <div className="nd-pricing-grid">
-                        {PRICING_TIERS.map((tier, idx) => (
-                          <div key={tier.range} className={`nd-tier-row ${activeTierIndex === idx ? "nd-tier-active" : ""}`}>
-                            <span>{tier.range}</span>
-                            <strong>{tier.fee}</strong>
-                          </div>
-                        ))}
-                      </div>
-                      <div style={{ padding: "8px 12px", fontSize: "11px", color: isLight ? "#475569" : "#94a3b8", borderTop: `1px solid ${isLight ? "#e2e8f0" : "#1e305e"}`, lineHeight: 1.45 }}>
-                        • One-time setup fee covers verified room access, encrypted file logs &amp; 15-day active protection.
-                      </div>
-                    </>
-                  )}
                 </div>
               </div>
 
@@ -239,17 +194,17 @@ export default function NewDealForm() {
                         ? "Promo Applied (DOWNTOWN)"
                         : isOneRupeePromo
                         ? "Promo Applied (CHAVANNI)"
-                        : "Urjitam Deal Shield Protection Fee"}
+                        : "Total Amount Payable"}
                     </div>
                     <div style={{ fontSize: "11.5px", opacity: 0.85, marginTop: "2px" }}>
                       {isDowntownPromo
                         ? "Free room access unlocked"
                         : isOneRupeePromo
                         ? "₹1 room access unlocked"
-                        : `Based on ₹${budgetNum.toLocaleString("en-IN")} project scope`}
+                        : `One-time protection fee for ₹${budgetNum.toLocaleString("en-IN")} deal value`}
                     </div>
                   </div>
-                  <div style={{ fontSize: "21px", fontWeight: 800 }}>
+                  <div style={{ fontSize: "22px", fontWeight: 800 }}>
                     {isDowntownPromo ? "₹0" : `₹${calculatedFee.toLocaleString("en-IN")}`}
                   </div>
                 </div>
@@ -265,8 +220,8 @@ export default function NewDealForm() {
                   : (isDowntownPromo
                     ? "Enter Deal Room Free (DOWNTOWN) →"
                     : isOneRupeePromo
-                    ? "Proceed to ₹1 Payment (CHAVANNI) →"
-                    : `Proceed to Secure Payment ${budgetNum > 0 ? `₹${calculatedFee.toLocaleString("en-IN")}` : ""} →`)}
+                    ? "Proceed to Pay ₹1 (CHAVANNI) →"
+                    : `Proceed to Pay ${budgetNum > 0 ? `₹${calculatedFee.toLocaleString("en-IN")}` : ""} →`)}
               </button>
             </form>
 
