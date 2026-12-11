@@ -24,10 +24,12 @@ function formatDateTime(iso) {
   hrs = hrs % 12 || 12;
   return `${day} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${hrs}:${mins} ${ampm}`;
 }
-
 export default function AdminDashboard() {
   const [theme, setTheme] = useState("dark");
   const [adminEmail, setAdminEmail] = useState("");
+  const [storedBackupsOpen, setStoredBackupsOpen] = useState(false);
+  const [storedBackups, setStoredBackups] = useState([]);
+  const [backupSearchId, setBackupSearchId] = useState("");
   const [loginInput, setLoginInput] = useState("");
   const [loginError, setLoginError] = useState("");
 
