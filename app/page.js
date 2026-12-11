@@ -996,16 +996,19 @@ export default function DealRoomWorkspace() {
             </div>
           </div>
         )}
-
         {solvedPopupText && (
-<div onClick={() => setSolvedPopupText("")} style={{ position: "fixed", inset: 0, background: "rgba(2, 6, 23, 0.78)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 10000, padding: 16 }}>
-<div onClick={(e) => e.stopPropagation()} className="ds-card" style={{ width: "100%", maxWidth: 390, textAlign: "center", padding: 26 }}>
-<div style={{ fontSize: 32, marginBottom: 8 }}>✅
-<h3 style={{ fontSize: 18, fontWeight: 800, marginBottom: 8 }}>Query Resolved
-{solvedPopupText}
-<button type="button" onClick={() => setSolvedPopupText("")} className="ds-btn ds-btn-primary" style={{ justifyContent: "center", width: "100%" }}>
-OK, Got It
-)}
-</>
-);
+          <div onClick={() => setSolvedPopupText("")} style={{ position: "fixed", inset: 0, background: "rgba(2, 6, 23, 0.78)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 10000, padding: 16 }}>
+            <div onClick={(e) => e.stopPropagation()} className="ds-card" style={{ width: "100%", maxWidth: 390, textAlign: "center", padding: 26 }}>
+              <div style={{ fontSize: 32, marginBottom: 8 }}>✅</div>
+              <h3 style={{ fontSize: 18, fontWeight: 800, marginBottom: 8 }}>Query Resolved</h3>
+              <p style={{ fontSize: 13.5, lineHeight: 1.55, marginBottom: 16 }}>{solvedPopupText}</p>
+              <button type="button" onClick={() => setSolvedPopupText("")} className="ds-btn ds-btn-primary" style={{ justifyContent: "center", width: "100%" }}>
+                OK, Got It
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
 }
