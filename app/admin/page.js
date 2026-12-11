@@ -37,9 +37,11 @@ export default function AdminDashboard() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [loading, setLoading] = useState(true);
-
-  const [adminNote, setAdminNote] = useState("");
+    const [adminNote, setAdminNote] = useState("");
   const [backupModalDeal, setBackupModalDeal] = useState(null);
+  const [storedBackupsOpen, setStoredBackupsOpen] = useState(false);
+  const [storedBackups, setStoredBackups] = useState([]);
+  const [backupSearchId, setBackupSearchId] = useState("");
   const [mobileListOpen, setMobileListOpen] = useState(false);
 
   useEffect(() => {
@@ -97,7 +99,58 @@ export default function AdminDashboard() {
     setRoomMessages(data || []);
   };
   // === SECTION: ADMIN ACTIONS, STATUS CONTROL & AUDIT EXPORT ===
-    const handleStatusChange = async (dealId, newStatus) => {
+  const buildRoomBackupText = (dealObj, msgList) => {
+    const lines = [
+      "====================================================================",
+      `URJITAM DEAL SHIELD — STORED ROOM BACKUP (${dealObj.id})`,
+      `Stored On: ${formatDateTime(new Date().toISOString())} | By: ${adminEmail}`,
+      "====================================================================",
+      `Room ID: ${dealObj.id}`,
+      `Project: ${dealObj.project_name || dealObj.id}`,
+      `Status: ${String(dealObj.status || "closed").toUpperCase()}`,
+      `Party A: ${dealObj.customer_name} <${dealObj.customer_email}> | ${dealObj.customer_phone || "N/A"}`,
+      `Party B: ${dealObj.party_b_name} <${dealObj.party_b_email}> | ${dealObj.party_b_phone || "N/A"}`,
+      "--------------------------------------------------------------------",
+      ""
+    ];
+
+    (msgList || []).forEach((m) => {
+      const c = String(m.content || "");
+      if (c.startsWith("[AUTO_CLOSE_BACKUP]")) return;
+      lines.push(`[${formatDateTime(m.created_at)}] ${m.sender_name} (${m.sender_role}) <${m.sender_email || "N/A"}>:`);
+      lines.push(`   ${c}`);
+      if (m.file_name) lines.push(`   [File: ${m.file_name} -> ${m.file_url || ""}]`);
+      lines.push("");
+    });
+
+    return lines.join("\n");
+  };
+
+  const openStoredBackupsModal = async (initialRoomId = "") => {
+    setBackupSearchId(initialRoomId);
+    setStoredBackupsOpen(true);
+    const { data } = await supabase
+      .from("messages")
+      .select("*")
+      .eq("sender_role", "AdminBackup")
+      .order("created_at", { ascending: false });
+
+    const parsed = (data || [])
+      .map((row) => {
+        const raw = String(row.content || "");
+        if (!raw.startsWith("[AUTO_CLOSE_BACKUP]")) return null;
+        try {
+          return { rowId: row.id, createdAt: row.created_at, ...JSON.parse(raw.replace("[AUTO_CLOSE_BACKUP]", "")) };
+        } catch {
+          return null;
+        }
+      })
+      .filter(Boolean);
+
+    setStoredBackups(parsed);
+  };
+
+  const handleStatusChange = async (dealId, newStatus) => {
     const targetDeal = deals.find((d) => d.id === dealId) || selectedDeal;
     await supabase.from("deals").update({ status: newStatus }).eq("id", dealId);
 
@@ -118,22 +171,27 @@ export default function AdminDashboard() {
         .eq("deal_id", dealId)
         .order("created_at", { ascending: true });
 
-      const backupSnapshot = {
-        deal_id: dealId,
+      const cleanMsgs = (latestMsgs || roomMessages).filter(
+        (m) => !String(m.content || "").startsWith("[AUTO_CLOSE_BACKUP]")
+      );
+      const closedSnapshotDeal = { ...targetDeal, status: "closed" };
+      const formattedText = buildRoomBackupText(closedSnapshotDeal, cleanMsgs);
+
+      const backupPayload = {
+        room_id: dealId,
         project_name: targetDeal.project_name || dealId,
         closed_by: adminEmail,
         closed_at: new Date().toISOString(),
-        party_a: { name: targetDeal.customer_name, email: targetDeal.customer_email, phone: targetDeal.customer_phone || "" },
-        party_b: { name: targetDeal.party_b_name, email: targetDeal.party_b_email, phone: targetDeal.party_b_phone || "" },
-        messages: (latestMsgs || roomMessages).filter((m) => !String(m.content || "").startsWith("[AUTO_CLOSE_BACKUP]"))
+        message_count: cleanMsgs.length,
+        transcript_text: formattedText
       };
 
       inserts.push({
         deal_id: dealId,
         sender_role: "AdminBackup",
-        sender_name: "Urjitam Deal Shield Backup",
+        sender_name: `Room Backup [${dealId}]`,
         sender_email: adminEmail,
-        content: `[AUTO_CLOSE_BACKUP]${JSON.stringify(backupSnapshot)}`
+        content: `[AUTO_CLOSE_BACKUP]${JSON.stringify(backupPayload)}`
       });
     }
 
@@ -147,7 +205,6 @@ export default function AdminDashboard() {
       loadDealMessages(nextDeal);
     }
   };
-
 
   const handleMarkTicketSolved = async (dealId) => {
     await supabase.from("messages").insert([
@@ -320,6 +377,7 @@ export default function AdminDashboard() {
             </div>
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <button type="button" onClick={() => openStoredBackupsModal(selectedDeal?.id || "")} className="ad-btn-header">🗂️ Stored Backups</button>
             <button type="button" onClick={fetchAllDeals} className="ad-btn-header">↻ Refresh</button>
             <a href="/" className="ad-btn-header">💬 Workspace</a>
             <a href="/new" className="ad-btn-header">+ New Deal</a>
