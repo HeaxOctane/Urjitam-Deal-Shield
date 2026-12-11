@@ -694,8 +694,7 @@ export default function DealRoomWorkspace() {
   const currentUserInfo = getCurrentUserRoleInfo(activeDeal);
   const termsStatus = getTermsStatus(activeDeal, messages);
   const closeAgreement = getCloseAgreementStatus(messages);
-  const isRoomActive = (activeDeal?.status || "active") === "active";
-
+  const isRoomActive = String(activeDeal?.status || "active").trim().toLowerCase() === "active";
   return (
     <>
       <style>{WORKSPACE_STYLES}</style>
