@@ -25,6 +25,33 @@ function formatDateTime(iso) {
   return `${day} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${hrs}:${mins} ${ampm}`;
 }
 
+function formatCleanMessage(rawContent) {
+  const text = String(rawContent || "");
+  if (text.startsWith("[PIN_MSG]")) {
+    try {
+      const p = JSON.parse(text.replace("[PIN_MSG]", ""));
+      return `📌 Pinned message from ${p.sender || "User"}: "${p.snippet || ""}"`;
+    } catch {
+      return text;
+    }
+  }
+  if (text.startsWith("[REPLY_JSON]")) {
+    const idx = text.indexOf("\n");
+    const header = idx !== -1 ? text.slice(0, idx) : text;
+    const body = idx !== -1 ? text.slice(idx + 1) : "";
+    try {
+      const r = JSON.parse(header.replace("[REPLY_JSON]", ""));
+      return `↩ Replying to ${r.sender || "User"} ("${r.snippet || ""}"):\n${body}`;
+    } catch {
+      return text;
+    }
+  }
+  if (text.startsWith("[TICKET_SOLVED]")) {
+    return "✅ Ticket marked as resolved by Admin.";
+  }
+  return text;
+}
+
 export default function AdminDashboard() {
   const [theme, setTheme] = useState("dark");
   const [adminEmail, setAdminEmail] = useState("");
@@ -36,6 +63,8 @@ export default function AdminDashboard() {
   const [roomMessages, setRoomMessages] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [viewMode, setViewMode] = useState("banners");
+  const [copiedId, setCopiedId] = useState("");
   const [loading, setLoading] = useState(true);
   const [adminNote, setAdminNote] = useState("");
   const [backupModalDeal, setBackupModalDeal] = useState(null);
@@ -56,6 +85,14 @@ export default function AdminDashboard() {
   const toggleTheme = (next) => {
     setTheme(next);
     localStorage.setItem("ds_theme_mode", next);
+  };
+
+  const handleCopyRoomId = (id) => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(String(id));
+    }
+    setCopiedId(String(id));
+    setTimeout(() => setCopiedId(""), 1800);
   };
 
   const verifyAndLoadAdmin = async (cleanEmail) => {
@@ -84,13 +121,14 @@ export default function AdminDashboard() {
     const list = data || [];
     setDeals(list);
     if (list.length > 0 && !selectedDeal) {
-      loadDealMessages(list[0]);
+      loadDealMessages(list[0], false);
     }
   };
 
-  const loadDealMessages = async (dealObj) => {
+  const loadDealMessages = async (dealObj, switchToChat = true) => {
     setSelectedDeal(dealObj);
     setMobileListOpen(false);
+    if (switchToChat) setViewMode("chat");
     const { data } = await supabase
       .from("messages")
       .select("*")
@@ -202,7 +240,7 @@ export default function AdminDashboard() {
     if (selectedDeal?.id === dealId) {
       const nextDeal = { ...selectedDeal, status: newStatus };
       setSelectedDeal(nextDeal);
-      loadDealMessages(nextDeal);
+      loadDealMessages(nextDeal, viewMode === "chat");
     }
   };
 
@@ -224,7 +262,7 @@ export default function AdminDashboard() {
       }
     ]);
     if (selectedDeal?.id === dealId) {
-      loadDealMessages(selectedDeal);
+      loadDealMessages(selectedDeal, viewMode === "chat");
     }
   };
 
@@ -239,11 +277,20 @@ export default function AdminDashboard() {
       content: adminNote.trim()
     });
     setAdminNote("");
-    loadDealMessages(selectedDeal);
+    loadDealMessages(selectedDeal, true);
   };
 
-  const handleDownloadAdminAudit = (dealObj, msgList) => {
-    const cleanMsgs = (msgList || []).filter(
+  const handleDownloadAdminAudit = async (dealObj, msgList) => {
+    let sourceMsgs = msgList;
+    if (!sourceMsgs || selectedDeal?.id !== dealObj.id) {
+      const { data } = await supabase
+        .from("messages")
+        .select("*")
+        .eq("deal_id", dealObj.id)
+        .order("created_at", { ascending: true });
+      sourceMsgs = data || [];
+    }
+    const cleanMsgs = (sourceMsgs || []).filter(
       (m) => !String(m.content || "").startsWith("[AUTO_CLOSE_BACKUP]")
     );
     const text = buildRoomBackupText(dealObj, cleanMsgs);
@@ -254,7 +301,7 @@ export default function AdminDashboard() {
     a.click();
   };
 
-  // === SECTION: RESPONSIVE ADMIN STYLES (MOBILE, TABLET & DESKTOP) ===
+  // === SECTION: RESPONSIVE ADMIN & DATABASE BANNER STYLES ===
   const isLight = theme === "light";
 
   const ADMIN_STYLES = `
@@ -263,8 +310,16 @@ export default function AdminDashboard() {
     .ad-shell { min-height: 100dvh; display: flex; flex-direction: column; width: 100%; }
     .ad-header { background: linear-gradient(135deg, #091938 0%, #1e3a8a 65%, #0369a1 100%); color: #ffffff; padding: 12px 18px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 40; box-shadow: 0 8px 24px rgba(2, 6, 23, 0.35); }
     .ad-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #e0f2fe; background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.3); padding: 4px 10px; border-radius: 999px; }
+    .ad-db-wrap { max-width: 1320px; width: 100%; margin: 14px auto; padding: 0 12px; display: flex; flex-direction: column; gap: 12px; flex: 1; }
     .ad-layout { max-width: 1320px; width: 100%; margin: 14px auto; padding: 0 12px; display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 14px; flex: 1; }
     .ad-card { background: ${isLight ? "#ffffff" : "#0f1b38"}; border: 1px solid ${isLight ? "#cbd5e1" : "#23386b"}; border-radius: 16px; padding: 16px; min-width: 0; box-shadow: 0 10px 28px rgba(2, 6, 23, 0.18); }
+    .ad-banner { background: ${isLight ? "#ffffff" : "#0f1b38"}; border: 1px solid ${isLight ? "#cbd5e1" : "#23386b"}; border-left: 5px solid #2563eb; border-radius: 14px; padding: 15px 18px; display: grid; grid-template-columns: minmax(220px, 1.1fr) minmax(260px, 1.5fr) auto; gap: 16px; align-items: center; box-shadow: 0 6px 20px rgba(2, 6, 23, 0.12); transition: transform 0.15s ease, border-color 0.15s ease; }
+    .ad-banner:hover { border-color: #3b82f6; transform: translateY(-1px); }
+    .ad-banner-active { border-left-color: #10b981; }
+    .ad-banner-closed { border-left-color: #ef4444; }
+    .ad-banner-pending { border-left-color: #f59e0b; }
+    .ad-id-chip { display: inline-flex; align-items: center; gap: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; font-weight: 700; padding: 4px 9px; border-radius: 7px; background: ${isLight ? "#eff6ff" : "#081024"}; border: 1px solid ${isLight ? "#bfdbfe" : "#2c447a"}; color: ${isLight ? "#1d4ed8" : "#93c5fd"}; cursor: pointer; }
+    .ad-party-box { background: ${isLight ? "#f8fafc" : "#081024"}; border: 1px solid ${isLight ? "#e2e8f0" : "#1e3260"}; border-radius: 10px; padding: 8px 11px; font-size: 12px; line-height: 1.45; }
     .ad-sidebar { display: flex; flex-direction: column; gap: 10px; max-height: calc(100dvh - 100px); overflow-y: auto; }
     .ad-main { display: flex; flex-direction: column; gap: 12px; min-height: calc(100dvh - 100px); max-height: calc(100dvh - 100px); }
     .ad-feed { flex: 1; min-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 6px 4px; }
@@ -274,8 +329,10 @@ export default function AdminDashboard() {
     .ad-btn:hover { background: #2563eb; border-color: #3b82f6; color: #ffffff; }
     .ad-btn-primary { background: #2563eb; border-color: #3b82f6; color: #ffffff; }
     .ad-btn-header { background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.3); color: #ffffff; padding: 6px 11px; border-radius: 9px; font-size: 12px; font-weight: 700; cursor: pointer; text-decoration: none; white-space: nowrap; }
+    .ad-btn-header-active { background: #ffffff; color: #0f172a; border-color: #ffffff; }
     .ad-mobile-only { display: none; }
-    @media (max-width: 900px) {
+    @media (max-width: 960px) {
+      .ad-banner { grid-template-columns: minmax(0, 1fr); gap: 10px; }
       .ad-layout { grid-template-columns: minmax(0, 1fr); margin: 8px auto; padding: 0 8px; }
       .ad-mobile-only { display: inline-flex; }
       .ad-sidebar { display: none; max-height: none; }
@@ -284,7 +341,8 @@ export default function AdminDashboard() {
       .ad-header { padding: 10px 12px; }
     }
   `;
-  // === SECTION: ADMIN LOGIN GATE & RESPONSIVE DASHBOARD UI ===
+
+  // === SECTION: ADMIN LOGIN GATE ===
   if (!adminEmail) {
     return (
       <>
@@ -329,7 +387,6 @@ export default function AdminDashboard() {
       </>
     );
   }
-
   const filteredDeals = deals.filter((d) => {
     const st = String(d.status || "active").toLowerCase();
     if (statusFilter !== "all" && st !== statusFilter) return false;
@@ -340,8 +397,10 @@ export default function AdminDashboard() {
       String(d.id || "").toLowerCase().includes(q) ||
       String(d.customer_name || "").toLowerCase().includes(q) ||
       String(d.customer_email || "").toLowerCase().includes(q) ||
+      String(d.customer_phone || "").toLowerCase().includes(q) ||
       String(d.party_b_name || "").toLowerCase().includes(q) ||
-      String(d.party_b_email || "").toLowerCase().includes(q)
+      String(d.party_b_email || "").toLowerCase().includes(q) ||
+      String(d.party_b_phone || "").toLowerCase().includes(q)
     );
   });
 
@@ -355,18 +414,34 @@ export default function AdminDashboard() {
       <div className="ad-shell">
         <div className="ad-header">
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <button type="button" onClick={() => setMobileListOpen(true)} className="ad-btn-header ad-mobile-only">
-              ☰ Deals ({filteredDeals.length})
-            </button>
+            {viewMode === "chat" && (
+              <button type="button" onClick={() => setMobileListOpen(true)} className="ad-btn-header ad-mobile-only">
+                ☰ Deals ({filteredDeals.length})
+              </button>
+            )}
             <div>
               <span className="ad-pill">🛡️ URJITAM DEAL SHIELD ADMIN</span>
-              <h1 style={{ fontSize: 17, fontWeight: 800, marginTop: 4 }}>Deal Room Oversight &amp; Audit</h1>
+              <h1 style={{ fontSize: 17, fontWeight: 800, marginTop: 4 }}>Deal Room Database &amp; Audit</h1>
             </div>
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-            <button type="button" onClick={() => openStoredBackupsModal(selectedDeal?.id || "")} className="ad-btn-header">🗂️ Stored Backups</button>
+            <button
+              type="button"
+              onClick={() => setViewMode("banners")}
+              className={`ad-btn-header ${viewMode === "banners" ? "ad-btn-header-active" : ""}`}
+            >
+              🗂️ Database Banners ({deals.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("chat")}
+              className={`ad-btn-header ${viewMode === "chat" ? "ad-btn-header-active" : ""}`}
+            >
+              💬 Chat Inspector
+            </button>
+            <button type="button" onClick={() => openStoredBackupsModal(selectedDeal?.id || "")} className="ad-btn-header">🗄️ Stored Backups</button>
             <button type="button" onClick={fetchAllDeals} className="ad-btn-header">↻ Refresh</button>
-            <a href="/" className="ad-btn-header">💬 Workspace</a>
+            <a href="/" className="ad-btn-header">Workspace</a>
             <a href="/new" className="ad-btn-header">+ New Deal</a>
             <button type="button" onClick={() => toggleTheme(isLight ? "dark" : "light")} className="ad-btn-header">
               {isLight ? "🌙" : "☀️"}
@@ -374,148 +449,268 @@ export default function AdminDashboard() {
           </div>
         </div>
 
-        <div className="ad-layout">
-          <div className={`ad-card ad-sidebar ${mobileListOpen ? "ad-sidebar-open" : ""}`}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: 12, fontWeight: 800 }}>All Deal Rooms ({filteredDeals.length})</span>
-              <button type="button" onClick={() => setMobileListOpen(false)} className="ad-btn ad-mobile-only">✕ Close</button>
-            </div>
-
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search project, ID, email..."
-              className="ad-input"
-            />
-
-            <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
-              {["all", "active", "pending_payment", "closed"].map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`ad-btn ${statusFilter === st ? "ad-btn-primary" : ""}`}
-                  style={{ fontSize: 11, padding: "5px 8px" }}
-                >
-                  {st === "pending_payment" ? "Pending" : st.toUpperCase()}
-                </button>
-              ))}
+        {viewMode === "banners" ? (
+          <div className="ad-db-wrap">
+            <div className="ad-card" style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ flex: "1 1 280px", minWidth: 0 }}>
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search database by Room ID, Project, Party Name, Email, or Phone..."
+                  className="ad-input"
+                />
+              </div>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                {["all", "active", "pending_payment", "closed"].map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setStatusFilter(st)}
+                    className={`ad-btn ${statusFilter === st ? "ad-btn-primary" : ""}`}
+                  >
+                    {st === "pending_payment" ? "PENDING" : st.toUpperCase()}
+                  </button>
+                ))}
+                <span style={{ fontSize: 12, fontWeight: 700, opacity: 0.8, marginLeft: 4 }}>
+                  Showing {filteredDeals.length} of {deals.length} Rooms
+                </span>
+              </div>
             </div>
 
             {loading ? (
-              <div style={{ fontSize: 12.5 }}>Loading deals...</div>
+              <div className="ad-card" style={{ fontSize: 13.5 }}>Loading Deal Room database...</div>
+            ) : filteredDeals.length === 0 ? (
+              <div className="ad-card" style={{ fontSize: 13.5 }}>No Deal Rooms match your current filter.</div>
             ) : (
               filteredDeals.map((d) => {
                 const st = String(d.status || "active").toLowerCase();
+                const bannerTone = st === "active" ? "ad-banner-active" : st === "closed" ? "ad-banner-closed" : "ad-banner-pending";
                 return (
-                  <button
-                    key={d.id}
-                    type="button"
-                    onClick={() => loadDealMessages(d)}
-                    style={{
-                      textAlign: "left",
-                      padding: "10px 12px",
-                      borderRadius: 11,
-                      border: selectedDeal?.id === d.id ? "2px solid #2563eb" : `1px solid ${isLight ? "#cbd5e1" : "#23386b"}`,
-                      background: selectedDeal?.id === d.id ? (isLight ? "#eff6ff" : "#13254c") : (isLight ? "#f8fafc" : "#081024"),
-                      color: "inherit",
-                      cursor: "pointer"
-                    }}
-                  >
-                    <div style={{ display: "flex", justifyContent: "space-between", gap: 6, alignItems: "center" }}>
-                      <strong style={{ fontSize: 13 }}>{d.project_name || d.id}</strong>
-                      <span style={{
-                        fontSize: 10,
-                        fontWeight: 800,
-                        padding: "2px 6px",
-                        borderRadius: 6,
-                        background: st === "active" ? "rgba(16,185,129,0.18)" : st === "closed" ? "rgba(239,68,68,0.18)" : "rgba(245,158,11,0.18)",
-                        color: st === "active" ? "#10b981" : st === "closed" ? "#ef4444" : "#f59e0b"
-                      }}>
-                        {st.toUpperCase()}
-                      </span>
+                  <div key={d.id} className={`ad-banner ${bannerTone}`}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        <span style={{ fontSize: 16, fontWeight: 800 }}>{d.project_name || "Untitled Deal"}</span>
+                        <span style={{
+                          fontSize: 10.5,
+                          fontWeight: 800,
+                          padding: "2px 8px",
+                          borderRadius: 999,
+                          background: st === "active" ? "rgba(16,185,129,0.18)" : st === "closed" ? "rgba(239,68,68,0.18)" : "rgba(245,158,11,0.18)",
+                          color: st === "active" ? "#10b981" : st === "closed" ? "#ef4444" : "#f59e0b"
+                        }}>
+                          {st.toUpperCase()}
+                        </span>
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyRoomId(d.id)}
+                          className="ad-id-chip"
+                          title="Click to copy Room ID"
+                        >
+                          🆔 {d.id} • {copiedId === String(d.id) ? "✓ Copied" : "Copy"}
+                        </button>
+                      </div>
+                      <div style={{ fontSize: 11.5, opacity: 0.78 }}>
+                        <strong>Created:</strong> {formatDateTime(d.created_at)}
+                      </div>
                     </div>
-                    <div style={{ fontSize: 11, color: isLight ? "#64748b" : "#94a3b8", marginTop: 4 }}>
-                      {d.customer_name} ↔ {d.party_b_name}
+
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 8, minWidth: 0 }}>
+                      <div className="ad-party-box">
+                        <div style={{ fontSize: 10.5, fontWeight: 800, color: "#3b82f6", textTransform: "uppercase" }}>Party A</div>
+                        <div style={{ fontWeight: 700 }}>{d.customer_name || "—"}</div>
+                        <div style={{ opacity: 0.85, wordBreak: "break-all" }}>{d.customer_email || "—"}</div>
+                        <div style={{ opacity: 0.8 }}>{d.customer_phone || "No phone"}</div>
+                      </div>
+                      <div className="ad-party-box">
+                        <div style={{ fontSize: 10.5, fontWeight: 800, color: "#10b981", textTransform: "uppercase" }}>Party B</div>
+                        <div style={{ fontWeight: 700 }}>{d.party_b_name || "—"}</div>
+                        <div style={{ opacity: 0.85, wordBreak: "break-all" }}>{d.party_b_email || "—"}</div>
+                        <div style={{ opacity: 0.8 }}>{d.party_b_phone || "No phone"}</div>
+                      </div>
                     </div>
-                  </button>
+
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "stretch" }}>
+                      <button type="button" onClick={() => loadDealMessages(d, true)} className="ad-btn ad-btn-primary">
+                        💬 Open Chat →
+                      </button>
+                      <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+                        <button type="button" onClick={() => handleStatusChange(d.id, "active")} className="ad-btn" style={{ borderColor: "#10b981", color: "#10b981" }}>
+                          ✓ Active
+                        </button>
+                        <button type="button" onClick={() => handleStatusChange(d.id, "closed")} className="ad-btn" style={{ borderColor: "#ef4444", color: "#ef4444" }}>
+                          🔒 Close
+                        </button>
+                        <button type="button" onClick={() => setBackupModalDeal(d)} className="ad-btn">
+                          📥 Backup
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 );
               })
             )}
           </div>
-
-          {!selectedDeal ? (
-            <div className="ad-card" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <div style={{ fontSize: 14, color: isLight ? "#64748b" : "#94a3b8" }}>Select a Deal Room to inspect logs and manage status.</div>
-            </div>
-          ) : (
-            <div className="ad-card ad-main">
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 10, paddingBottom: 10, borderBottom: `1px solid ${isLight ? "#e2e8f0" : "#23386b"}` }}>
-                <div style={{ fontSize: 12, lineHeight: 1.55, minWidth: 0 }}>
-                  <div style={{ fontSize: 16, fontWeight: 800 }}>{selectedDeal.project_name || selectedDeal.id}</div>
-                  <div><strong>ID:</strong> {selectedDeal.id} • <strong>Created:</strong> {formatDateTime(selectedDeal.created_at)}</div>
-                  <div><strong>Party A:</strong> {selectedDeal.customer_name} ({selectedDeal.customer_email} | {selectedDeal.customer_phone || "—"})</div>
-                  <div><strong>Party B:</strong> {selectedDeal.party_b_name} ({selectedDeal.party_b_email} | {selectedDeal.party_b_phone || "—"})</div>
-                </div>
-
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  <button type="button" onClick={() => handleStatusChange(selectedDeal.id, "active")} className="ad-btn" style={{ borderColor: "#10b981", color: "#10b981" }}>
-                    ✓ Set Active
-                  </button>
-                  <button type="button" onClick={() => handleStatusChange(selectedDeal.id, "closed")} className="ad-btn" style={{ borderColor: "#ef4444", color: "#ef4444" }}>
-                    🔒 Close Room
-                  </button>
-                  <button type="button" onClick={() => handleMarkTicketSolved(selectedDeal.id)} className="ad-btn">
-                    ✅ Resolve Ticket
-                  </button>
-                  <button type="button" onClick={() => setBackupModalDeal(selectedDeal)} className="ad-btn ad-btn-primary">
-                    📥 Backup
-                  </button>
-                </div>
+        ) : (
+          <div className="ad-layout">
+            <div className={`ad-card ad-sidebar ${mobileListOpen ? "ad-sidebar-open" : ""}`}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ fontSize: 12, fontWeight: 800 }}>All Deal Rooms ({filteredDeals.length})</span>
+                <button type="button" onClick={() => setMobileListOpen(false)} className="ad-btn ad-mobile-only">✕ Close</button>
               </div>
-              <div className="ad-feed">
-                {visibleMessages.map((m) => (
-                  <div
-                    key={m.id}
-                    style={{
-                      padding: "9px 12px",
-                      borderRadius: 10,
-                      background: isLight ? "#f8fafc" : "#081024",
-                      border: `1px solid ${isLight ? "#e2e8f0" : "#23386b"}`,
-                      fontSize: 12.5,
-                      wordBreak: "break-word"
-                    }}
+
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search project, ID, email..."
+                className="ad-input"
+              />
+
+              <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+                {["all", "active", "pending_payment", "closed"].map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setStatusFilter(st)}
+                    className={`ad-btn ${statusFilter === st ? "ad-btn-primary" : ""}`}
+                    style={{ fontSize: 11, padding: "5px 8px" }}
                   >
-                    <div style={{ fontSize: 11, opacity: 0.78, marginBottom: 3 }}>
-                      <strong>{m.sender_name}</strong> ({m.sender_role}) • {m.sender_email || "System"} • {formatDateTime(m.created_at)}
-                    </div>
-                    <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.45 }}>{m.content}</div>
-                    {m.file_url && (
-                      <div style={{ marginTop: 4 }}>
-                        <a href={m.file_url} target="_blank" rel="noreferrer" style={{ color: "#3b82f6", fontWeight: 700, fontSize: 11.5 }}>
-                          📎 {m.file_name || "Attachment"} ↗
-                        </a>
-                      </div>
-                    )}
-                  </div>
+                    {st === "pending_payment" ? "Pending" : st.toUpperCase()}
+                  </button>
                 ))}
               </div>
 
-              <form onSubmit={handleSendAdminMessage} style={{ display: "flex", gap: 8, paddingTop: 8, borderTop: `1px solid ${isLight ? "#e2e8f0" : "#23386b"}` }}>
-                <input
-                  type="text"
-                  value={adminNote}
-                  onChange={(e) => setAdminNote(e.target.value)}
-                  placeholder="Post an official Urjitam Admin message into this Deal Room..."
-                  className="ad-input"
-                />
-                <button type="submit" className="ad-btn ad-btn-primary">Send Admin Note →</button>
-              </form>
+              {loading ? (
+                <div style={{ fontSize: 12.5 }}>Loading deals...</div>
+              ) : (
+                filteredDeals.map((d) => {
+                  const st = String(d.status || "active").toLowerCase();
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => loadDealMessages(d, true)}
+                      style={{
+                        textAlign: "left",
+                        padding: "10px 12px",
+                        borderRadius: 11,
+                        border: selectedDeal?.id === d.id ? "2px solid #2563eb" : `1px solid ${isLight ? "#cbd5e1" : "#23386b"}`,
+                        background: selectedDeal?.id === d.id ? (isLight ? "#eff6ff" : "#13254c") : (isLight ? "#f8fafc" : "#081024"),
+                        color: "inherit",
+                        cursor: "pointer"
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: 6, alignItems: "center" }}>
+                        <strong style={{ fontSize: 13 }}>{d.project_name || d.id}</strong>
+                        <span style={{
+                          fontSize: 10,
+                          fontWeight: 800,
+                          padding: "2px 6px",
+                          borderRadius: 6,
+                          background: st === "active" ? "rgba(16,185,129,0.18)" : st === "closed" ? "rgba(239,68,68,0.18)" : "rgba(245,158,11,0.18)",
+                          color: st === "active" ? "#10b981" : st === "closed" ? "#ef4444" : "#f59e0b"
+                        }}>
+                          {st.toUpperCase()}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 10.5, fontFamily: "monospace", opacity: 0.75, marginTop: 3 }}>
+                        ID: {d.id}
+                      </div>
+                      <div style={{ fontSize: 11, color: isLight ? "#64748b" : "#94a3b8", marginTop: 2 }}>
+                        {d.customer_name} ↔ {d.party_b_name}
+                      </div>
+                    </button>
+                  );
+                })
+              )}
             </div>
-          )}
-        </div>
 
+            {!selectedDeal ? (
+              <div className="ad-card" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <div style={{ fontSize: 14, color: isLight ? "#64748b" : "#94a3b8" }}>Select a Deal Room to inspect logs and manage status.</div>
+              </div>
+            ) : (
+              <div className="ad-card ad-main">
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 10, paddingBottom: 10, borderBottom: `1px solid ${isLight ? "#e2e8f0" : "#23386b"}` }}>
+                  <div style={{ fontSize: 12, lineHeight: 1.55, minWidth: 0 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <span style={{ fontSize: 16, fontWeight: 800 }}>{selectedDeal.project_name || selectedDeal.id}</span>
+                      <button type="button" onClick={() => setViewMode("banners")} className="ad-btn" style={{ fontSize: 11, padding: "4px 8px" }}>
+                        ← All Database Banners
+                      </button>
+                    </div>
+                    <div style={{ marginTop: 3 }}>
+                      <strong>ID:</strong> {selectedDeal.id}{" "}
+                      <button type="button" onClick={() => handleCopyRoomId(selectedDeal.id)} className="ad-id-chip" style={{ padding: "2px 7px", fontSize: 10.5 }}>
+                        {copiedId === String(selectedDeal.id) ? "✓ Copied" : "Copy ID"}
+                      </button>{" "}
+                      • <strong>Created:</strong> {formatDateTime(selectedDeal.created_at)}
+                    </div>
+                    <div><strong>Party A:</strong> {selectedDeal.customer_name} ({selectedDeal.customer_email} | {selectedDeal.customer_phone || "—"})</div>
+                    <div><strong>Party B:</strong> {selectedDeal.party_b_name} ({selectedDeal.party_b_email} | {selectedDeal.party_b_phone || "—"})</div>
+                  </div>
+
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    <button type="button" onClick={() => handleStatusChange(selectedDeal.id, "active")} className="ad-btn" style={{ borderColor: "#10b981", color: "#10b981" }}>
+                      ✓ Set Active
+                    </button>
+                    <button type="button" onClick={() => handleStatusChange(selectedDeal.id, "closed")} className="ad-btn" style={{ borderColor: "#ef4444", color: "#ef4444" }}>
+                      🔒 Close Room
+                    </button>
+                    <button type="button" onClick={() => handleMarkTicketSolved(selectedDeal.id)} className="ad-btn">
+                      ✅ Resolve Ticket
+                    </button>
+                    <button type="button" onClick={() => setBackupModalDeal(selectedDeal)} className="ad-btn ad-btn-primary">
+                      📥 Backup
+                    </button>
+                  </div>
+                </div>
+
+                <div className="ad-feed">
+                  {visibleMessages.map((m) => (
+                    <div
+                      key={m.id}
+                      style={{
+                        padding: "9px 12px",
+                        borderRadius: 10,
+                        background: isLight ? "#f8fafc" : "#081024",
+                        border: `1px solid ${isLight ? "#e2e8f0" : "#23386b"}`,
+                        fontSize: 12.5,
+                        wordBreak: "break-word"
+                      }}
+                    >
+                      <div style={{ fontSize: 11, opacity: 0.78, marginBottom: 3 }}>
+                        <strong>{m.sender_name}</strong> ({m.sender_role}) • {m.sender_email || "System"} • {formatDateTime(m.created_at)}
+                      </div>
+                      <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.45 }}>{formatCleanMessage(m.content)}</div>
+                      {m.file_url && (
+                        <div style={{ marginTop: 4 }}>
+                          <a href={m.file_url} target="_blank" rel="noreferrer" style={{ color: "#3b82f6", fontWeight: 700, fontSize: 11.5 }}>
+                            📎 {m.file_name || "Attachment"} ↗
+                          </a>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <form onSubmit={handleSendAdminMessage} style={{ display: "flex", gap: 8, paddingTop: 8, borderTop: `1px solid ${isLight ? "#e2e8f0" : "#23386b"}` }}>
+                  <input
+                    type="text"
+                    value={adminNote}
+                    onChange={(e) => setAdminNote(e.target.value)}
+                    placeholder="Post an official Urjitam Admin message into this Deal Room..."
+                    className="ad-input"
+                  />
+                  <button type="submit" className="ad-btn ad-btn-primary">Send Admin Note →</button>
+                </form>
+              </div>
+            )}
+          </div>
+        )}
         {backupModalDeal && (
           <div onClick={() => setBackupModalDeal(null)} style={{ position: "fixed", inset: 0, background: "rgba(2, 6, 23, 0.78)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 10000, padding: 16 }}>
             <div onClick={(e) => e.stopPropagation()} className="ad-card" style={{ width: "100%", maxWidth: 420, padding: 24 }}>
