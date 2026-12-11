@@ -1,5 +1,3 @@
-import "./globals.css";
-
 export const metadata = {
   title: "Urjitam Deal Shield | Protected B2B Deal Rooms",
   description: "Encrypted, timestamped deal rooms with verified party records and audit transcripts."
