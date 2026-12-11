@@ -976,8 +976,16 @@ export default function DealRoomWorkspace() {
               {isRoomActive ? (
                 <form onSubmit={handleSendMessage} className="ds-composer">
                   <input ref={fileInputRef} type="file" multiple={true} onChange={handleFileUpload} style={{ display: "none" }} />
-                  <button type="button" disabled={uploadingFile || queuedFiles.length >= 5} onClick={() => fileInputRef.current?.click()} className="ds-btn ds-attach-btn">
-                    {uploadingFile ? "Uploading..." : `📎 Media / File (${queuedFiles.length}/5)`}
+                                  <button
+                    type="button"
+                    disabled={uploadingFile || queuedFiles.length >= 5}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="ds-btn ds-attach-btn"
+                    title={`Attach files (${queuedFiles.length}/5)`}
+                    aria-label="Attach files"
+                    style={{ fontSize: 16, padding: "8px 12px" }}
+                  >
+                    {uploadingFile ? "⏳" : "📎"}
                   </button>
                   <input
                     type="text"
