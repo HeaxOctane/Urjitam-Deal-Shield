@@ -445,10 +445,9 @@ export default function DealRoomWorkspace() {
     setReplyTarget(null);
     setSendingMsg(false);
   };
-
   const handleFileUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file || !activeDeal) return;
+    const selectedFiles = Array.from(e.target.files || []);
+    if (selectedFiles.length === 0 || !activeDeal) return;
     if ((activeDeal.status || "active") !== "active") {
       alert("Cannot upload files to a closed Deal Room.");
       return;
@@ -460,35 +459,43 @@ export default function DealRoomWorkspace() {
       return;
     }
 
-    setUploadingFile(true);
-    const { role, name } = getCurrentUserRoleInfo(activeDeal);
-    const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-    const filePath = `${activeDeal.id}/${safeName}`;
-
-    const { error: uploadErr } = await supabase.storage.from("deal-files").upload(filePath, file);
-    if (uploadErr) {
-      alert("Upload failed: " + uploadErr.message);
-      setUploadingFile(false);
+    if (selectedFiles.length > 5) {
+      alert("You can share up to 5 attachments at a time.");
+      if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
 
-    const { data: pubData } = supabase.storage.from("deal-files").getPublicUrl(filePath);
-    const publicUrl = pubData?.publicUrl || "";
+    setUploadingFile(true);
+    const { role, name } = getCurrentUserRoleInfo(activeDeal);
 
-    await supabase.from("messages").insert({
-      deal_id: activeDeal.id,
-      sender_role: role,
-      sender_name: name,
-      sender_email: userEmail,
-      content: `📎 Shared media/document: ${file.name}`,
-      file_name: file.name,
-      file_url: publicUrl
-    });
+    for (let i = 0; i < selectedFiles.length; i++) {
+      const file = selectedFiles[i];
+      const safeName = `${Date.now()}_${i}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+      const filePath = `${activeDeal.id}/${safeName}`;
+
+      const { error: uploadErr } = await supabase.storage.from("deal-files").upload(filePath, file);
+      if (uploadErr) {
+        alert(`Upload failed for "${file.name}": ${uploadErr.message}`);
+        continue;
+      }
+
+      const { data: pubData } = supabase.storage.from("deal-files").getPublicUrl(filePath);
+      const publicUrl = pubData?.publicUrl || "";
+
+      await supabase.from("messages").insert({
+        deal_id: activeDeal.id,
+        sender_role: role,
+        sender_name: name,
+        sender_email: userEmail,
+        content: `📎 Shared media/document: ${file.name}`,
+        file_name: file.name,
+        file_url: publicUrl
+      });
+    }
 
     setUploadingFile(false);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
-
   const handleTogglePin = async (msgObj, currentlyPinned) => {
     if (!activeDeal) return;
     const { name } = getCurrentUserRoleInfo(activeDeal);
@@ -931,7 +938,7 @@ export default function DealRoomWorkspace() {
 
               {isRoomActive ? (
                 <form onSubmit={handleSendMessage} className="ds-composer">
-                  <input ref={fileInputRef} type="file" onChange={handleFileUpload} style={{ display: "none" }} />
+                  <input ref={fileInputRef} type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip" onChange={handleFileUpload} style={{ display: "none" }} />
                   <button type="button" disabled={uploadingFile} onClick={() => fileInputRef.current?.click()} className="ds-btn ds-attach-btn">
                     {uploadingFile ? "Uploading..." : "📎 Media / File"}
                   </button>
