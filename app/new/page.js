@@ -1,4 +1,3 @@
-// === SECTION: NEW DEAL ROOM INTAKE & RAZORPAY CHECKOUT ===
 "use client";
 import { useEffect, useState } from "react";
 
@@ -23,7 +22,6 @@ export default function NewDealForm() {
 
   const isLight = theme === "light";
 
-  // === SECTION: PROMO CODE & LIVE FEE CALCULATION ===
   const normalizedPromo = form.promoCode.trim().toUpperCase();
   const isDowntownPromo = normalizedPromo === "DOWNTOWN";
   const isOneRupeePromo = normalizedPromo === "CHAVANNI";
@@ -50,7 +48,6 @@ export default function NewDealForm() {
     else if (isOneRupeePromo) calculatedFee = 1;
   }
 
-  // === SECTION: INSTANT RAZORPAY & ROOM CREATION HANDLER ===
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
@@ -89,7 +86,6 @@ export default function NewDealForm() {
 
   const update = (k, v) => setForm({ ...form, [k]: v });
 
-  // === SECTION: RAZORPAY TRUST-BLUE THEME STYLES ===
   const FORM_STYLES = `
     * { box-sizing: border-box; }
     body { margin: 0; background: ${isLight ? "#eef3fb" : "#060e21"}; font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
@@ -116,7 +112,6 @@ export default function NewDealForm() {
     .nd-submit:disabled { opacity: 0.55; cursor: not-allowed; }
     .nd-footer-bar { margin-top: 18px; padding-top: 14px; border-top: 1px solid ${isLight ? "#e2e8f0" : "#1e305e"}; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 11.5px; color: ${isLight ? "#64748b" : "#94a3b8"}; }
   `;
-  // === SECTION: NEW DEAL ROOM FORM UI ===
   return (
     <>
       <style>{FORM_STYLES}</style>
@@ -224,13 +219,14 @@ export default function NewDealForm() {
                     : `Proceed to Pay ${budgetNum > 0 ? `₹${calculatedFee.toLocaleString("en-IN")}` : ""} →`)}
               </button>
             </form>
+
             <div className="nd-footer-bar">
               <span>🔒 256-Bit Encrypted Room</span>
               <span>💳 Secured via Razorpay</span>
             </div>
           </div>
         </div>
+      </div>
     </>
   );
 }
-
