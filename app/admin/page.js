@@ -394,7 +394,6 @@ export default function AdminDashboard() {
                   </button>
                 </div>
               </div>
-
               <div className="ad-feed">
                 {roomMessages.map((m) => (
                   <div
@@ -403,38 +402,40 @@ export default function AdminDashboard() {
                       padding: "9px 12px",
                       borderRadius: 10,
                       background: isLight ? "#f8fafc" : "#081024",
-border: 1px solid ${isLight ? "#e2e8f0" : "#23386b"},
-fontSize: 12.5,
-wordBreak: "break-word"
-}}
->
-<div style={{ fontSize: 11, opacity: 0.78, marginBottom: 3 }}>
-{m.sender_name} ({m.sender_role}) • {m.sender_email || "System"} • {formatDateTime(m.created_at)}
+                      border: `1px solid ${isLight ? "#e2e8f0" : "#23386b"}`,
+                      fontSize: 12.5,
+                      wordBreak: "break-word"
+                    }}
+                  >
+                    <div style={{ fontSize: 11, opacity: 0.78, marginBottom: 3 }}>
+                      <strong>{m.sender_name}</strong> ({m.sender_role}) • {m.sender_email || "System"} • {formatDateTime(m.created_at)}
+                    </div>
+                    <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.45 }}>{m.content}</div>
+                    {m.file_url && (
+                      <div style={{ marginTop: 4 }}>
+                        <a href={m.file_url} target="_blank" rel="noreferrer" style={{ color: "#3b82f6", fontWeight: 700, fontSize: 11.5 }}>
+                          📎 {m.file_name || "Attachment"} ↗
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
 
-<div style={{ whiteSpace: "pre-wrap", lineHeight: 1.45 }}>{m.content}
-{m.file_url && (
-<div style={{ marginTop: 4 }}>
-<a href={m.file_url} target="_blank" rel="noreferrer" style={{ color: "#3b82f6", fontWeight: 700, fontSize: 11.5 }}>
-📎 {m.file_name || "Attachment"} ↗
-
-
-)}
-
-))}
-<form onSubmit={handleSendAdminMessage} style={{ display: "flex", gap: 8, paddingTop: 8, borderTop: 1px solid ${isLight ? "#e2e8f0" : "#23386b"} }}>
-<input
-type="text"
-value={adminNote}
-onChange={(e) => setAdminNote(e.target.value)}
-placeholder="Post an official Urjitam Admin message into this Deal Room..."
-className="ad-input"
-/>
-Send Admin Note →
-
-
-)}
-
-
-</>
-);
+              <form onSubmit={handleSendAdminMessage} style={{ display: "flex", gap: 8, paddingTop: 8, borderTop: `1px solid ${isLight ? "#e2e8f0" : "#23386b"}` }}>
+                <input
+                  type="text"
+                  value={adminNote}
+                  onChange={(e) => setAdminNote(e.target.value)}
+                  placeholder="Post an official Urjitam Admin message into this Deal Room..."
+                  className="ad-input"
+                />
+                <button type="submit" className="ad-btn ad-btn-primary">Send Admin Note →</button>
+              </form>
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  );
 }
